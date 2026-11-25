@@ -105,11 +105,11 @@ fn publicar_metadados(app: &AppHandle, id: i64) {
     let capa = detalhes
         .map(crate::details::completar_do_arquivo)
         .and_then(|d| d.capa)
-        .and_then(|url| gravar_capa(app, id, &url));
+        .and_then(|url| gravar_capa(id, &url));
     // No Windows (SMTC) campo `None` mantém o valor da faixa anterior e a capa não tem
     // como ser apagada: campos vazios viram "" e a falta de capa vira o ícone do Skáld.
     #[cfg(windows)]
-    let capa = capa.or_else(|| gravar_arquivo(app, "skald.png", include_bytes!("../icons/128x128.png")));
+    let capa = capa.or_else(|| gravar_arquivo("skald.png", include_bytes!("../icons/128x128.png")));
     let mpris = app.state::<Mpris>();
     // A faixa pode ter mudado enquanto a capa era lida.
     if mpris.publicado.lock().ok().and_then(|p| p.id) != Some(id) {
@@ -138,15 +138,15 @@ fn campo(v: &Option<String>) -> Option<&str> {
 
 /// Grava a capa (data URL) no cache e devolve `file://...`. Um arquivo por faixa, para o
 /// painel do sistema não mostrar a capa antiga; a anterior é apagada (é só cache).
-fn gravar_capa(app: &AppHandle, id: i64, data_url: &str) -> Option<String> {
+fn gravar_capa(id: i64, data_url: &str) -> Option<String> {
     let (cabecalho, dados) = data_url.strip_prefix("data:")?.split_once(";base64,")?;
     let ext = cabecalho.strip_prefix("image/").unwrap_or("jpg").replace("jpeg", "jpg");
     let bytes = STANDARD.decode(dados).ok()?;
-    gravar_arquivo(app, &format!("capa-{id}.{ext}"), &bytes)
+    gravar_arquivo(&format!("capa-{id}.{ext}"), &bytes)
 }
 
-fn gravar_arquivo(app: &AppHandle, nome: &str, bytes: &[u8]) -> Option<String> {
-    let dir = crate::caminhos::cache(app).ok()?.join("mpris");
+fn gravar_arquivo(nome: &str, bytes: &[u8]) -> Option<String> {
+    let dir = crate::caminhos::cache().ok()?.join("mpris");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).ok()?;
     let arquivo = dir.join(nome);

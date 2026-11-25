@@ -2,6 +2,7 @@ mod acustico;
 mod apelidos;
 mod audiolivros;
 mod caminhos;
+mod motor;
 mod drive;
 mod sincdados;
 mod sincpasta;
@@ -60,9 +61,9 @@ struct DbStatus {
 }
 
 #[tauri::command]
-fn db_status(app: tauri::AppHandle, db: State<db::Db>) -> Result<DbStatus, String> {
+fn db_status(db: State<db::Db>) -> Result<DbStatus, String> {
     let conn = db.0.lock().map_err(|_| "Banco de dados indisponível.".to_string())?;
-    let path = crate::caminhos::dados(&app)
+    let path = crate::caminhos::dados()
         .map(|d| d.join("skald.db").display().to_string())
         .unwrap_or_default();
     Ok(DbStatus {
@@ -308,7 +309,7 @@ fn guardar_capa_programa(app: &AppHandle, id: i64, url: &str) -> Result<(), Stri
     let bytes = rss::baixar_imagem(url)?;
     let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
     let mini = img.thumbnail(600, 600).to_rgb8();
-    let pasta = caminhos::dados(app)?.join("capas-podcast");
+    let pasta = caminhos::dados()?.join("capas-podcast");
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
     let destino = pasta.join(format!("{id}.jpg"));
     let mut saida = std::io::Cursor::new(Vec::new());
@@ -426,7 +427,7 @@ async fn podcast_download(app: AppHandle, id: i64) -> Result<(), String> {
             let conn = db.0.lock().map_err(erro_db)?;
             podcasts::para_baixar(&conn, id).map_err(|e| e.to_string())?.ok_or("Este episódio já foi baixado.")?
         };
-        let raiz = caminhos::musica(&h)?.join("Skáld").join("Podcasts");
+        let raiz = caminhos::musica()?.join("Skáld").join("Podcasts");
         let pasta = raiz.join(podcasts::nome_seguro(&programa, 80));
         let ext = rss::extensao(&url, tipo.as_deref());
         let nome = podcasts::nome_arquivo(&titulo, data, ext);
@@ -1278,18 +1279,18 @@ fn playlist_delete(app: AppHandle, id: i64) -> Result<(), String> {
         playlists::excluir(conn, id)?;
         Ok(capa)
     })?;
-    apagar_capa_copiada(&app, capa.as_deref());
+    apagar_capa_copiada(capa.as_deref());
     Ok(())
 }
 
 /// Pasta onde o Skáld guarda cópias das capas escolhidas para playlists.
-fn pasta_capas(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(crate::caminhos::dados(&app)?.join("capas"))
+fn pasta_capas() -> Result<std::path::PathBuf, String> {
+    Ok(crate::caminhos::dados()?.join("capas"))
 }
 
 /// Apaga uma capa copiada pelo próprio Skáld. Nunca toca em arquivos fora da pasta de capas.
-fn apagar_capa_copiada(app: &AppHandle, caminho: Option<&str>) {
-    let (Some(caminho), Ok(pasta)) = (caminho, pasta_capas(app)) else { return };
+fn apagar_capa_copiada(caminho: Option<&str>) {
+    let (Some(caminho), Ok(pasta)) = (caminho, pasta_capas()) else { return };
     let caminho = std::path::Path::new(caminho);
     if caminho.parent() == Some(pasta.as_path()) {
         let _ = std::fs::remove_file(caminho);
@@ -1324,7 +1325,7 @@ fn playlist_set_cover(app: AppHandle, id: i64, origem: String) -> Result<(), Str
         Ok(image::ImageFormat::WebP) => "webp",
         _ => return Err("Escolha uma imagem JPG, PNG ou WEBP.".into()),
     };
-    let pasta = pasta_capas(&app)?;
+    let pasta = pasta_capas()?;
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
     let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let destino = pasta.join(format!("playlist-{id}-{agora}.{ext}"));
@@ -1332,7 +1333,7 @@ fn playlist_set_cover(app: AppHandle, id: i64, origem: String) -> Result<(), Str
     let destino_txt = destino.to_string_lossy().into_owned();
     match alterar_playlists(&app, |conn| playlists::definir_capa(conn, id, Some(&destino_txt))) {
         Ok(anterior) => {
-            apagar_capa_copiada(&app, anterior.as_deref());
+            apagar_capa_copiada(anterior.as_deref());
             Ok(())
         }
         Err(e) => {
@@ -1346,7 +1347,7 @@ fn playlist_set_cover(app: AppHandle, id: i64, origem: String) -> Result<(), Str
 #[tauri::command]
 fn playlist_clear_cover(app: AppHandle, id: i64) -> Result<(), String> {
     let anterior = alterar_playlists(&app, |conn| playlists::definir_capa(conn, id, None))?;
-    apagar_capa_copiada(&app, anterior.as_deref());
+    apagar_capa_copiada(anterior.as_deref());
     Ok(())
 }
 
@@ -1604,7 +1605,7 @@ fn tocar_lista(app: &AppHandle, fila: &FilaState, ids: Vec<i64>, indice: usize) 
 #[tauri::command]
 async fn cover_thumb(app: AppHandle, id: i64) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pasta = miniaturas::pasta(crate::caminhos::cache(&app)?);
+        let pasta = miniaturas::pasta(crate::caminhos::cache()?);
         miniaturas::obter(&app.state::<db::Db>().0, &pasta, id)
     })
     .await
@@ -2115,7 +2116,7 @@ fn backup_export(app: AppHandle, destino: String) -> Result<(), String> {
         return backup::exportar(&conn, std::path::Path::new(&destino));
     }
     // Android: o seletor devolve content://; exporta num arquivo temporário e copia pelo plugin fs.
-    let tmp = backup_temporario(&app)?;
+    let tmp = backup_temporario()?;
     {
         let conn = db.0.lock().map_err(erro_db)?;
         backup::exportar(&conn, &tmp)?;
@@ -2141,8 +2142,8 @@ fn e_content(caminho: &str) -> bool {
 }
 
 /// Arquivo temporário (no cache) para passar backups de/para endereços content://.
-fn backup_temporario(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let pasta = crate::caminhos::cache(app)?;
+fn backup_temporario() -> Result<std::path::PathBuf, String> {
+    let pasta = crate::caminhos::cache()?;
     std::fs::create_dir_all(&pasta).map_err(|e| e.to_string())?;
     let tmp = pasta.join("backup-temporario.db");
     let _ = std::fs::remove_file(&tmp);
@@ -2153,7 +2154,7 @@ fn backup_temporario(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 /// O banco anterior fica salvo ao lado do atual; o caminho volta para avisar o usuário.
 #[tauri::command]
 fn backup_restore(app: AppHandle, origem: String) -> Result<String, String> {
-    let pasta = crate::caminhos::dados(&app)?;
+    let pasta = crate::caminhos::dados()?;
     let seguranca = backup::copia_de_seguranca(&pasta, unix_agora());
     encerrar_sessao(&app, false);
     {
@@ -2164,7 +2165,7 @@ fn backup_restore(app: AppHandle, origem: String) -> Result<String, String> {
             use tauri_plugin_fs::FsExt;
             let caminho: tauri_plugin_fs::FilePath = origem.parse().unwrap_or_else(|e| match e {});
             let bytes = app.fs().read(caminho).map_err(|e| format!("Não foi possível ler o backup: {e}"))?;
-            let tmp = backup_temporario(&app)?;
+            let tmp = backup_temporario()?;
             std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
             let r = backup::restaurar(&mut conn, &tmp, &seguranca);
             let _ = std::fs::remove_file(&tmp);
@@ -2179,21 +2180,21 @@ fn backup_restore(app: AppHandle, origem: String) -> Result<String, String> {
     Ok(seguranca.display().to_string())
 }
 
-fn pastas_de_cache(app: &AppHandle) -> Result<Vec<std::path::PathBuf>, String> {
-    let cache = crate::caminhos::cache(&app)?;
+fn pastas_de_cache() -> Result<Vec<std::path::PathBuf>, String> {
+    let cache = crate::caminhos::cache()?;
     Ok(vec![miniaturas::pasta(cache.clone()), cache.join("mpris")])
 }
 
 #[tauri::command]
-async fn cache_size(app: AppHandle) -> Result<u64, String> {
-    let pastas = pastas_de_cache(&app)?;
+async fn cache_size() -> Result<u64, String> {
+    let pastas = pastas_de_cache()?;
     tauri::async_runtime::spawn_blocking(move || backup::tamanho(&pastas)).await.map_err(|e| e.to_string())
 }
 
 /// Apaga as capas em cache (refeitas quando preciso). Devolve os bytes liberados.
 #[tauri::command]
-async fn cache_clear(app: AppHandle) -> Result<u64, String> {
-    let pastas = pastas_de_cache(&app)?;
+async fn cache_clear() -> Result<u64, String> {
+    let pastas = pastas_de_cache()?;
     tauri::async_runtime::spawn_blocking(move || backup::limpar(&pastas)).await.map_err(|e| e.to_string())?
 }
 
@@ -2551,8 +2552,8 @@ fn set_update_check(db: State<db::Db>, ativo: bool) -> Result<(), String> {
 /// Versão nova no GitHub, só com a opção ligada; desligada ou sem internet devolve nada.
 /// Conta do Google Drive (sincronização): disponível nesta versão, conectada, e-mail.
 #[tauri::command]
-fn sync_status(app: AppHandle) -> Result<drive::Estado, String> {
-    Ok(drive::estado(&caminhos::dados(&app)?))
+fn sync_status() -> Result<drive::Estado, String> {
+    Ok(drive::estado(&caminhos::dados()?))
 }
 
 /// Enquanto existir, o Android mantém o app acordado com uma notificação (SyncService);
@@ -2614,7 +2615,7 @@ fn long_task_end(tarefas: State<TarefasDaTela>, id: u32) -> Result<(), String> {
 #[tauri::command]
 async fn sync_login(app: AppHandle) -> Result<drive::Estado, String> {
     use tauri_plugin_opener::OpenerExt;
-    let dados = caminhos::dados(&app)?;
+    let dados = caminhos::dados()?;
     tauri::async_runtime::spawn_blocking(move || {
         let _acordado = TarefaLonga::nova("Entrando com o Google…");
         drive::entrar(&dados, |url| app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string()))
@@ -2654,8 +2655,8 @@ async fn sync_now(app: AppHandle) -> Result<SyncResultado, String> {
 
 fn sincronizar_agora(app: AppHandle) -> Result<SyncResultado, String> {
     {
-        let dados = caminhos::dados(&app)?;
-        let destino = caminhos::musica(&app)?
+        let dados = caminhos::dados()?;
+        let destino = caminhos::musica()?
             .join("Skáld")
             .join("Drive");
         // Hash das músicas que ainda não têm (as antigas e as recém-importadas).
@@ -2816,8 +2817,8 @@ fn sync_cancel() {
 
 /// Desconecta a conta neste aparelho (nada no Drive é apagado).
 #[tauri::command]
-async fn sync_logout(app: AppHandle) -> Result<drive::Estado, String> {
-    let dados = caminhos::dados(&app)?;
+async fn sync_logout() -> Result<drive::Estado, String> {
+    let dados = caminhos::dados()?;
     tauri::async_runtime::spawn_blocking(move || drive::sair(&dados))
         .await
         .map_err(|e| e.to_string())?
@@ -2911,7 +2912,7 @@ fn notificar_troca(app: &AppHandle, estado: &player::EstadoPlayer) {
             library::obter(&conn, id).ok().flatten().map(|(m, _)| m)
         };
         let Some(m) = musica else { return };
-        let capa = crate::caminhos::cache(&app)
+        let capa = crate::caminhos::cache()
             .ok()
             .and_then(|c| miniaturas::arquivo(&app.state::<db::Db>().0, &miniaturas::pasta(c), id).ok().flatten());
         sistema::notificar_musica(
@@ -3047,12 +3048,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
-            let dir = caminhos::dados(app.handle())?;
-            std::fs::create_dir_all(&dir)?;
-            let conn = db::open(&dir.join("skald.db"))?;
+            // Pastas do app: no Android já vieram do Kotlin (Midia.iniciarNativo) e valem essas.
+            let pastas = caminhos::Pastas {
+                dados: app.path().app_data_dir()?,
+                cache: app.path().app_cache_dir()?,
+                musica: app.path().audio_dir().ok(),
+            };
+            let conn = motor::abrir_banco(pastas)?;
             app.manage(db::Db(Mutex::new(conn)));
-            details::definir_pasta_capas(dir.join("capas"));
-            letras::definir_pasta(dir.join("letras"));
             app.manage(FilaState(Mutex::new(queue::Fila::default())));
             app.manage(HistoricoState(Mutex::new(None)));
             app.manage(OrigemState(Mutex::new(None)));

@@ -128,7 +128,7 @@ fn carregar(app: &AppHandle, id: Option<i64>) -> Meta {
     let capa = detalhes
         .map(crate::details::completar_do_arquivo)
         .and_then(|d| d.capa)
-        .and_then(|url| gravar_capa(app, id, &url));
+        .and_then(|url| gravar_capa(id, &url));
     Meta {
         id: Some(id),
         titulo: musica.title.unwrap_or_else(|| "Sem título".into()),
@@ -141,11 +141,11 @@ fn carregar(app: &AppHandle, id: Option<i64>) -> Meta {
 
 /// Grava a capa (data URL) no cache e devolve o caminho. Um arquivo por faixa; o anterior
 /// é apagado (é só cache).
-fn gravar_capa(app: &AppHandle, id: i64, data_url: &str) -> Option<String> {
+fn gravar_capa(id: i64, data_url: &str) -> Option<String> {
     let (cabecalho, dados) = data_url.strip_prefix("data:")?.split_once(";base64,")?;
     let ext = cabecalho.strip_prefix("image/").unwrap_or("jpg").replace("jpeg", "jpg");
     let bytes = STANDARD.decode(dados).ok()?;
-    let dir = crate::caminhos::cache(app).ok()?.join("midia");
+    let dir = crate::caminhos::cache().ok()?.join("midia");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).ok()?;
     let arquivo = dir.join(format!("capa-{id}.{ext}"));
@@ -202,7 +202,7 @@ fn playlists_widget(app: &AppHandle) -> Vec<(i64, Option<String>)> {
             })
             .collect()
     };
-    let pasta = crate::caminhos::cache(app).ok().map(crate::miniaturas::pasta);
+    let pasta = crate::caminhos::cache().ok().map(crate::miniaturas::pasta);
     escolhidas
         .into_iter()
         .map(|(id, escolhida, primeira)| {
@@ -287,7 +287,7 @@ pub extern "system" fn Java_com_skald_app_Midia_iniciarNativo<'l>(
     }
     let texto = |env: &mut JNIEnv<'l>, s: &JString<'l>| -> Option<String> { env.get_string(s).ok().map(Into::into) };
     if let (Some(d), Some(c), Some(m)) = (texto(&mut env, &dados), texto(&mut env, &cache), texto(&mut env, &musica)) {
-        crate::caminhos::definir_android(d.into(), c.into(), m.into());
+        crate::caminhos::definir(crate::caminhos::Pastas { dados: d.into(), cache: c.into(), musica: Some(m.into()) });
     }
 }
 
@@ -309,7 +309,7 @@ fn item(id: &str, titulo: &str, subtitulo: &str, capa: Option<String>, pasta: bo
 
 fn navegar(app: &AppHandle, pai: &str) -> String {
     let db = app.state::<crate::db::Db>();
-    let pasta = crate::caminhos::cache(app).ok().map(crate::miniaturas::pasta);
+    let pasta = crate::caminhos::cache().ok().map(crate::miniaturas::pasta);
     let capa = |id: i64| -> Option<String> {
         let c = crate::miniaturas::arquivo(&db.0, pasta.as_ref()?, id).ok().flatten()?;
         Some(c.to_string_lossy().into_owned())
