@@ -115,7 +115,11 @@ Kotlin). Fica como etapa final opcional.
 Uma etapa por commit. Ao fim de cada uma, `cargo test` passa, o app abre e toca no Linux, e
 nada muda para quem usa. O Android só muda de comportamento na etapa 7.
 
-### 1. Teste do motor sem tela (rede de segurança)
+### 1. Teste do motor sem tela (rede de segurança) — feita em 2026-11-25
+
+Feito: `src/motor/mod.rs` com `independe_da_interface` (falha se `src/motor/*` ou `caminhos.rs` usarem o Tauri) e `sobe_sozinho` (pastas, banco com as migrações e player sem Tauri). O teste de tocar/avançar/histórico não dá para escrever contra o código atual, que pede `&AppHandle`: entra na etapa 5, junto com a reprodução no motor.
+
+Plano original:
 
 Antes de mexer, um teste em `src/motor` (por enquanto contra o código atual, via funções
 auxiliares) que:
@@ -127,7 +131,11 @@ auxiliares) que:
 Depois de cada etapa ele precisa continuar passando. Com o motor pronto, ele passa a usar só
 `motor::iniciar` (prova de que o motor sobe sem Tauri, também no CI do Windows).
 
-### 2. Pastas sem `AppHandle`
+### 2. Pastas sem `AppHandle` — feita em 2026-11-25
+
+Feito: `caminhos::Pastas` + `definir` (a primeira vale; no Android o Kotlin chega antes), `dados()`/`cache()`/`musica()` sem parâmetro; `motor::abrir_banco(pastas)` (cria a pasta, abre o banco, aponta capas e letras) usado pelo `setup`. Testado: `cargo test` (133), app abre no Linux com o banco de sempre, APK debug compila.
+
+Plano original:
 
 - `caminhos::Pastas { dados, cache, musica }`.
 - No desktop o `setup` monta as pastas com `app.path()` e entrega ao motor. No Android elas
