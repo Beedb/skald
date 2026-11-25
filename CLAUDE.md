@@ -429,5 +429,5 @@ Etapas (marcar `[x]` por plataforma depois de testar):
   - App do Google **em produção** desde 2026-11-17 (login não expira mais; quem entrou em "Testando" precisa sair e entrar de novo). Site em `site/` (`index.html`, `privacidade.html`, cores do tema vidro), publicado por `.github/workflows/pages.yml` em `https://beedb.github.io/skald/`; Branding sem logotipo, domínio autorizado `beedb.github.io`.
   - Opcional: substituir no Drive a versão antiga da música quando as tags são editadas no arquivo (hoje as duas ficam).
   - Cópia do banco do PC antes da migração v14: `~/.local/share/com.skald.app/skald-antes-etapa65.db`.
-- Futuro (Android): motor fora do Tauri, para o Android Auto e o widget tocarem com o app fechado (ver etapa 62).
+- Futuro (Android): motor fora do Tauri, para o Android Auto e o widget tocarem com o app fechado (ver etapa 62). Plano em `docs/motor-android.md` (etapas 1 a 9).
 - Falta no Windows para publicar a 0.4.x: (segredo `SKALD_ACOUSTID_KEY` criado em 2026-11-28; o `.exe` do CI reconheceu duas músicas pelo som no Windows), anexar o `.exe` (a tag v0.4.1 não tem as correções do Windows: usar a próxima versão), tirar `windows-em-breve` e enviar os rascunhos do Buttondown. Falta testar o `.rpm` num Fedora.
