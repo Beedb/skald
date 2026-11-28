@@ -411,4 +411,4 @@ Um commit por item; 130 testes do Rust (mais 8 ensaios `#[ignore]`) na 0.4.1. Te
   - Opcional: substituir no Drive a versão antiga da música quando as tags são editadas no arquivo (hoje as duas ficam).
   - Cópia do banco do PC antes da migração v14: `~/.local/share/com.skald.app/skald-antes-etapa65.db`.
 - Futuro (Android): motor fora do Tauri, para o Android Auto e o widget tocarem com o app fechado (ver etapa 62).
-- Falta no Windows para publicar a 0.4.x: criar o segredo `SKALD_ACOUSTID_KEY` no GitHub (a chave só está no PC do Linux; sem ela o `.exe` sai sem reconhecer pelo som), anexar o `.exe` (a tag v0.4.1 não tem as correções do Windows: usar a próxima versão), tirar `windows-em-breve` e enviar os rascunhos do Buttondown. Falta testar o `.rpm` num Fedora.
+- Falta no Windows para publicar a 0.4.x: (segredo `SKALD_ACOUSTID_KEY` criado em 2026-11-28; o `.exe` do CI reconheceu duas músicas pelo som no Windows), anexar o `.exe` (a tag v0.4.1 não tem as correções do Windows: usar a próxima versão), tirar `windows-em-breve` e enviar os rascunhos do Buttondown. Falta testar o `.rpm` num Fedora.
