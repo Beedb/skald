@@ -79,8 +79,25 @@ fn removivel(d: &gst::Device) -> bool {
     api == "bluez5" || bus == "bluetooth" || bus == "usb"
 }
 
+/// Windows (wasapi2): o barramento do dispositivo diz se é USB ou Bluetooth. A entrada
+/// virtual "padrão" (`device.default` com `device.actual-id`) fica fora: ela muda quando o
+/// padrão do sistema muda, sem nada ter sido desconectado.
+#[cfg(windows)]
+fn removivel(d: &gst::Device) -> bool {
+    let Some(p) = d.properties() else { return false };
+    if p.has_field("device.actual-id") {
+        return false;
+    }
+    barramento_removivel(&p.get::<String>("device.enumerator-name").unwrap_or_default())
+}
+
+#[cfg(windows)]
+fn barramento_removivel(enumerador: &str) -> bool {
+    enumerador == "USB" || enumerador.starts_with("BTH")
+}
+
 /// Avisa (numa thread) cada saída que sumiu: `f(chave, removível)`. Liga o monitor.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub fn vigiar(f: impl Fn(&str, bool) + Send + 'static) {
     let Some(m) = monitor() else { return };
     let bus = m.bus();
@@ -88,6 +105,15 @@ pub fn vigiar(f: impl Fn(&str, bool) + Send + 'static) {
         while let Some(msg) = bus.timed_pop_filtered(gst::ClockTime::NONE, &[gst::MessageType::DeviceRemoved]) {
             if let gst::MessageView::DeviceRemoved(r) = msg.view() {
                 let d = r.device();
+                // O Windows pode tirar e repor uma entrada que só mudou de propriedades.
+                #[cfg(windows)]
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    let chave = chave_de(&d);
+                    if dispositivos().iter().any(|x| chave_de(x) == chave) {
+                        continue;
+                    }
+                }
                 f(&chave_de(&d), removivel(&d));
             }
         }
@@ -108,6 +134,17 @@ mod testes {
             assert!(super::criar(&s.chave).is_some(), "{s:?}");
         }
         assert!(super::criar("saida-que-nao-existe").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn usb_e_bluetooth_sao_removiveis() {
+        for e in ["USB", "BTHENUM", "BTHHFENUM"] {
+            assert!(super::barramento_removivel(e), "{e}");
+        }
+        for e in ["HDAUDIO", "ROOT", ""] {
+            assert!(!super::barramento_removivel(e), "{e}");
+        }
     }
 
     /// Cria e tira uma saída virtual no PipeWire e confere o aviso.

@@ -3101,7 +3101,7 @@ pub fn run() {
                 app.state::<player::Player>().definir_equalizador(cfg.equalizador.efetivas(&cfg.equalizador_bandas));
                 // Fone desconectado (Bluetooth/USB, ou a saída escolhida sumiu): pausa, como no
                 // Android. Fone de fio no mesmo conector não some da lista e não é percebido.
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", windows))]
                 {
                     let h = app.handle().clone();
                     saida::vigiar(move |chave, removivel| {
