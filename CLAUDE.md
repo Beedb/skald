@@ -384,6 +384,13 @@ Um commit por item; 130 testes do Rust (mais 8 ensaios `#[ignore]`) na 0.4.1. Te
 - **Beta 2** (`skald-0.3.2-beta2-android-arm64.apk`, 2026-11-19, após relatos da pinguis): buscas em lote (Completar, Letras, Categorias) seguram `TarefaLonga` pela tela (`src/tarefaLonga.ts`, comandos `long_task_start/text/end`; `TarefaLonga` agora conta várias ao mesmo tempo) e rede caída é tentada de novo por ~45 s (`enriquecer::transitorio`/`espera_rede`, também no LRCLIB e AcoustID); trocar de tela no Skáld ainda interrompe. `import::abrir_tolerante`: MP3 com ID3 defeituoso (sites de download) entra em modo `Relaxed` ou só com a duração. `limpar_titulo` tira endereços de site. Abas do Completar quebram linha em tela estreita. Testado.
 - **Beta 3** (`skald-0.3.2-beta3-android-arm64.apk`, 2026-11-21): no celular os painéis Pastas monitoradas e Duplicados ficam `position: fixed` (o `overflow-x: auto` de `.topo-acoes` os recortava). Testado.
 
+### Windows 0.4.x (testado em 2026-11-28, build local instalado)
+
+- Pelos comandos no app instalado (depuração remota do WebView2; telas novas não foram clicadas): audiolivro (ordem natural, retomar, marcar), duplicados (renomear, manter uma, Lixeira), pastas de playlists, playlist inteligente, M3U exportar/importar, equalizador personalizado, troca entre as 5 saídas tocando, categorias. 71 com um segundo aparelho simulado (playlist chega; excluída não volta). 65: sincronização pelo Drive (sem enviar músicas) sem falhas e sem mudanças a aplicar; falta ver uma mudança de outro aparelho chegar.
+- Pausar ao desconectar o fone: `saida::vigiar` também no Windows (USB/Bluetooth por `device.enumerator-name`; ignora a entrada virtual "padrão"). Falta testar desconectando de verdade.
+- Podcast a 2×: `player::parou_no_fim` encerra a faixa se a posição ficar 250 ms parada no fim (o EOS vinha ~1,2 s depois); coberto por `velocidade_e_retomar`.
+- `cargo test`: 132 passando. Banco de antes do teste em `%APPDATA%com.skald.appantes-0.4.1`.
+
 ### Windows (testado em 2026-11-18, v0.3.1)
 
 - 0.3.1 instalada por cima da 0.2.0 (`/S`): banco v13 → v16 sem perder nada; `gstaudiofx.dll` embutido; instalação de 43,5 → 51,9 MB (sem `panic = "abort"`). Bandeja conferida pelo usuário. `.exe` anexado à release v0.3.1 (marca `windows-em-breve` tirada das notas e job `release` rodado de novo).
@@ -404,4 +411,4 @@ Um commit por item; 130 testes do Rust (mais 8 ensaios `#[ignore]`) na 0.4.1. Te
   - Opcional: substituir no Drive a versão antiga da música quando as tags são editadas no arquivo (hoje as duas ficam).
   - Cópia do banco do PC antes da migração v14: `~/.local/share/com.skald.app/skald-antes-etapa65.db`.
 - Futuro (Android): motor fora do Tauri, para o Android Auto e o widget tocarem com o app fechado (ver etapa 62).
-- Falta (outra máquina): Windows da 0.4.x (Fase 12, 65/71, marca `windows-em-breve`, segredo `SKALD_ACOUSTID_KEY` no GitHub (o `windows.yml` já o passa), silêncio do podcast a 2×, pausar ao desconectar o fone); depois enviar os rascunhos do Buttondown da 0.4.0/0.4.1. Falta testar o `.rpm` num Fedora.
+- Falta no Windows para publicar a 0.4.x: criar o segredo `SKALD_ACOUSTID_KEY` no GitHub (a chave só está no PC do Linux; sem ela o `.exe` sai sem reconhecer pelo som), anexar o `.exe` (a tag v0.4.1 não tem as correções do Windows: usar a próxima versão), tirar `windows-em-breve` e enviar os rascunhos do Buttondown. Falta testar o `.rpm` num Fedora.

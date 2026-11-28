@@ -551,6 +551,8 @@ fn vigiar(
     let buses = [decks[0].bus().expect("playbin sempre tem barramento"), decks[1].bus().expect("playbin sempre tem barramento")];
     std::thread::spawn(move || {
         let mut ultimo_envio = Instant::now();
+        // Posição parada no fim da faixa e desde quando (ver `parou_no_fim`).
+        let mut no_fim = None;
         while !encerrar.load(Ordering::SeqCst) {
             let mut envio_imediato = false;
             let mut erro = None;
@@ -622,6 +624,11 @@ fn vigiar(
                 }
             }
 
+            if !fim && parou_no_fim(&decks, &int, &mut no_fim) {
+                envio_imediato = true;
+                fim = true;
+            }
+
             if conduzir_cruzamento(&decks, &int, pedir.as_ref()) {
                 envio_imediato = true;
                 transicao = true;
@@ -642,6 +649,45 @@ fn vigiar(
             }
         }
     });
+}
+
+/// Com a velocidade alterada, o GStreamer do Windows só manda o EOS cerca de 1 s depois de a
+/// posição chegar ao fim. Parada ali por 250 ms, a faixa é dada como terminada. A posição
+/// precisa estar parada: com a duração subestimada ela segue andando e nada é cortado.
+fn parou_no_fim(decks: &[gst::Element; 2], int: &Mutex<Interno>, no_fim: &mut Option<(u64, Instant)>) -> bool {
+    let (ativo, acelerado) = {
+        let g = int.lock().unwrap();
+        (g.ativo, g.atual.is_some() && (g.taxa[g.ativo] - 1.0).abs() > 1e-3)
+    };
+    let deck = &decks[ativo];
+    let tempos = (acelerado && deck.current_state() == gst::State::Playing)
+        .then(|| Some((deck.query_position::<gst::ClockTime>()?, deck.query_duration::<gst::ClockTime>()?)))
+        .flatten();
+    let Some((pos, dur)) = tempos.map(|(p, d)| (p.mseconds(), d.mseconds())) else {
+        *no_fim = None;
+        return false;
+    };
+    if dur == 0 || pos + 100 < dur {
+        *no_fim = None;
+        return false;
+    }
+    match *no_fim {
+        Some((p, desde)) if p == pos => {
+            if desde.elapsed() < Duration::from_millis(250) {
+                return false;
+            }
+        }
+        _ => {
+            *no_fim = Some((pos, Instant::now()));
+            return false;
+        }
+    }
+    *no_fim = None;
+    let _ = deck.set_state(gst::State::Null);
+    let mut g = int.lock().unwrap();
+    g.atual = None;
+    g.pendente = None;
+    true
 }
 
 fn terminar_cruzamento(decks: &[gst::Element; 2], int: &Mutex<Interno>) {
@@ -872,6 +918,8 @@ mod testes {
         assert!(posicoes.first().is_some_and(|&(_, p)| (900..1600).contains(&p)), "não começou em 1 s: {posicoes:?}");
         let t = chegou.unwrap_or_else(|| panic!("não chegou ao fim: {posicoes:?}"));
         assert!(t > Duration::from_millis(900) && t < Duration::from_millis(2200), "chegou ao fim em {t:?}; posições {posicoes:?}");
+        let sobra = inicio.elapsed() - t;
+        assert!(sobra < Duration::from_millis(700), "o fim só veio {sobra:?} depois de a posição chegar lá");
         drop(p);
         let _ = std::fs::remove_dir_all(&dir);
     }

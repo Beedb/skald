@@ -640,7 +640,8 @@ mod testes {
         let texto = "#EXTM3U\n#EXTINF:61,Banda - Zebra\n/musicas/z.mp3\n\nsub/b.flac\nfile:///m/a%20b.mp3\n#EXTINF:-1,X\nC:\\Music\\c.mp3\n";
         let e = ler_m3u(texto, Some(std::path::Path::new("/listas")));
         assert_eq!(e[0], EntradaM3u { caminho: "/musicas/z.mp3".into(), nome: Some("Banda - Zebra".into()) });
-        assert_eq!(e[1].caminho, "/listas/sub/b.flac");
+        // No Windows o `join` mistura os separadores (o casamento trata os dois como iguais).
+        assert_eq!(e[1].caminho.replace('\\', "/"), "/listas/sub/b.flac");
         assert_eq!(e[1].nome, None);
         assert_eq!(e[2].caminho, "/m/a b.mp3");
         if cfg!(not(windows)) {
