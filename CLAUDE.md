@@ -286,6 +286,25 @@ Um commit por item; 130 testes do Rust (mais 8 ensaios `#[ignore]`) na 0.4.1. Te
 | Playlists inteligentes | [x] | [x] | [ ] |
 | Audiolivros | [x] | [x] | [ ] |
 
+## Fase 13 (baixar músicas pelo Internet Archive) — planejada, depois da 0.4.2
+
+Decisões (2026-11-28):
+- Fonte: só o Internet Archive (API pública). Nunca YouTube, Spotify, Deezer ou sites de "baixar MP3" (termos de uso, direito autoral e risco para o repositório, as releases e o app do Google). Jamendo e link direto ficam como possibilidades futuras.
+- Internet só quando a pessoa buscar, ouvir antes ou baixar; baixado, toca offline.
+- A licença de cada item aparece na tela e dá para filtrar; ela varia de item para item. Antes de codificar, conferir a documentação e os termos atuais da API (busca, metadados, limites) e decidir o que fazer com item sem licença informada.
+- Destino: `<Música>/Skáld/Downloads/<Artista>/` (pasta monitorada, categoria Música). Nunca sobrescrever nem apagar; reaproveitar o download dos podcasts (`rss::baixar`: `.parte`, cancelável) e a `TarefaLonga` no Android.
+
+Etapas (marcar `[x]` por plataforma depois de testar):
+- 72. Backend: buscar no Internet Archive e ler os arquivos de um item (só os formatos aceitos), com licença.
+- 73. Tela "Descobrir": busca, filtro de licença, lista das faixas e ouvir antes.
+- 74. Baixar faixa ou item inteiro, com progresso e cancelar; importar com tags, capa e licença (onde guardar a licença: decidir na etapa; mudar o banco só com migração nova). Sem sobrescrever metadados do arquivo em silêncio. Wiki.
+
+| Etapa | Linux | Android | Windows |
+|---|---|---|---|
+| 72 | [ ] | [ ] | [ ] |
+| 73 | [ ] | [ ] | [ ] |
+| 74 | [ ] | [ ] | [ ] |
+
 ## Estado atual
 
 **MVP, Fase 2 (etapas 10 a 19), Fase 3 (20 a 23), Fase 4 (24 a 28), Fase 5 (29 a 32) e Fase 6 (33 a 35) concluídos; Fase 7 concluída no Linux (36 a 41), no Android (36 a 43) e no Windows (36 a 41); Fase 8 (Windows) concluída (44 a 53). Fase 9 concluída (66 a 70) no Linux, Android e Windows. Fase 11: widget (60, 61) e Android Auto (62) concluídos no Android; 63, 64, 65 e 71 testados no Linux e no Android; app do Google em produção. Fase 10 (podcasts, 54 a 59) testada no Linux, Android e Windows; 65 e 71 testadas no Linux e no Android (Windows segue em andamento). Versão atual: **0.4.1** (2026-11-22: Completar informações mais rápido, 8 músicas por consulta ao MusicBrainz e som 3 por vez; Windows marcado "em breve"). 0.4.0 (2026-11-22): Fase 12, duplicados, betas. Antes: **0.3.1** (release v0.3.1, 2026-11-18: Linux e Android, com a sincronização de dados por pasta; Windows anexado em 2026-11-18 após o teste). Windows: seção "Windows (testado em 2026-11-18, v0.3.1)" abaixo.**
