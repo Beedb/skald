@@ -115,6 +115,9 @@
         var rels = lista.filter(function (r) { return !r.draft && !r.prerelease; });
         if (!rels.length) return Promise.reject("sem versões");
         document.getElementById("versao").textContent = rels[0].tag_name;
+        // Correção só de uma plataforma (vX.Y.Z.W, ex.: só o .apk) não deixa as outras "em breve".
+        var principal = rels.findIndex(function (r) { return !/^v\d+\.\d+\.\d+\.\d+$/.test(r.tag_name); });
+        if (principal < 0) principal = 0;
         botoes.forEach(function (b) {
           var re = new RegExp(b.dataset.arquivo, "i");
           for (var i = 0; i < rels.length; i++) {
@@ -122,10 +125,10 @@
             if (!a) continue;
             b.href = a.browser_download_url;
             b.title = a.name + " (" + (a.size / 1048576).toFixed(0) + " MB)";
-            if (i > 0) {
+            if (i > principal) {
               var aviso = document.createElement("span");
               aviso.className = "em-breve";
-              aviso.textContent = rels[i].tag_name + " · " + rels[0].tag_name + " em breve";
+              aviso.textContent = rels[i].tag_name + " · " + rels[principal].tag_name + " em breve";
               b.querySelector(".sub-download").after(aviso);
             }
             break;

@@ -5,7 +5,7 @@ name: Windows
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v*.*.*.*"]  # vX.Y.Z.W: correção só de outra plataforma (ex.: só o .apk)
   workflow_dispatch:
 
 permissions:
