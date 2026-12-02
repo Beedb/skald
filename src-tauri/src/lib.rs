@@ -1670,14 +1670,32 @@ async fn retrospective_get(app: AppHandle, periodo: String) -> Result<stats::Ret
 }
 
 /// Grava o PNG (base64) em `<Música>/Skáld/Retrospectivas/<período>/` e devolve o caminho.
+/// Onde vão os PNGs das retrospectivas. No Android, em Imagens (`Pictures/Skáld/Retrospectivas`),
+/// que aparece na Galeria: a `audio_dir` do Tauri lá é a pasta privada do app
+/// (`Android/data/...`), fora do alcance da pessoa, e a Música pública só aceita áudio.
+/// No computador, na pasta Música.
+fn pasta_retrospectivas(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        let musica = caminhos::musica()?;
+        let raiz = musica.parent().ok_or("Pasta de imagens do sistema não encontrada.")?;
+        Ok(raiz.join("Pictures").join("Skáld").join("Retrospectivas"))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let musica = app.path().audio_dir().map_err(|_| "Pasta de música do sistema não encontrada.".to_string())?;
+        Ok(musica.join("Skáld").join("Retrospectivas"))
+    }
+}
+
 #[tauri::command]
 fn retrospective_save_png(app: AppHandle, periodo: String, png_base64: String) -> Result<String, String> {
     use base64::Engine;
     let png = base64::engine::general_purpose::STANDARD
         .decode(png_base64.trim_start_matches("data:image/png;base64,"))
         .map_err(|_| "A imagem gerada é inválida.".to_string())?;
-    let musica = app.path().audio_dir().map_err(|_| "Pasta de música do sistema não encontrada.".to_string())?;
-    let base = musica.join("Skáld").join("Retrospectivas");
+    let base = pasta_retrospectivas(&app)?;
     stats::salvar_png(&base, &periodo, &png).map(|p| p.display().to_string())
 }
 
