@@ -25,6 +25,6 @@ Clique numa música do ranking para tocá-la.
 
 Para cada **mês** e **ano** já encerrados com histórico, o Skáld monta uma retrospectiva: top 5 artistas, top 10 músicas, top 5 álbuns, **gênero predominante**, **artista dominante** (maior fatia do tempo) e **música mais repetida** (a que você mais ouviu num mesmo dia).
 
-**Exportar PNG** salva uma imagem pronta para compartilhar em `Música/Skáld/Retrospectivas/<período>/`.
+**Exportar PNG** salva uma imagem pronta para compartilhar em `Música/Skáld/Retrospectivas/<período>/` (no Android, em `Imagens/Skáld/Retrospectivas/<período>/`, que aparece na Galeria).
 
 Podcasts não entram nas estatísticas nem nas retrospectivas.
