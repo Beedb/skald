@@ -268,6 +268,18 @@ pub fn segundo_plano(texto: Option<&str>) {
     }
 }
 
+/// Pede ao Android para indexar um arquivo gravado pelo caminho (aparece na Galeria).
+pub fn indexar(caminho: &std::path::Path) {
+    let r = com_midia(|env, c| {
+        let t: JObject = env.new_string(caminho.to_string_lossy())?.into();
+        env.call_static_method(c, "indexar", "(Ljava/lang/String;)V", &[JValue::Object(&t)])?;
+        Ok(())
+    });
+    if let Err(e) = r {
+        eprintln!("MediaScanner: {e}");
+    }
+}
+
 /// `Midia.iniciarNativo(dados, cache, musica)`: chamado pelo Kotlin antes de o Rust iniciar.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_skald_app_Midia_iniciarNativo<'l>(
