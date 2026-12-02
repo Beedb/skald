@@ -29,6 +29,8 @@ permissions:
 
 jobs:
   rascunho:
+    # Correção só de uma plataforma (vX.Y.Z.W, ex.: só o .apk) não gera e-mail.
+    if: ${{ github.event_name != 'release' || !contains(github.event.release.body, '<!-- so-correcao -->') }}
     runs-on: ubuntu-latest
     steps:
       - name: Criar rascunho no Buttondown
