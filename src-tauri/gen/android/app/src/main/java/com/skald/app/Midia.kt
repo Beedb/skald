@@ -25,6 +25,14 @@ object Midia {
     principal.post { SyncService.definir(ctx, texto) }
   }
 
+  /** Rust: indexa um arquivo gravado pelo caminho (com acesso total aos arquivos a
+   *  gravação não passa pelo MediaStore e a Galeria não o veria). */
+  @JvmStatic
+  fun indexar(caminho: String) {
+    val ctx = contexto ?: return
+    android.media.MediaScannerConnection.scanFile(ctx, arrayOf(caminho), null, null)
+  }
+
   @JvmStatic external fun iniciarNativo(dados: String, cache: String, musica: String)
 
   /** O Rust terminou de iniciar (banco, player, fila): a primeira lista de playlists chegou. */

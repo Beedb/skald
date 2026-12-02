@@ -1696,7 +1696,10 @@ fn retrospective_save_png(app: AppHandle, periodo: String, png_base64: String) -
         .decode(png_base64.trim_start_matches("data:image/png;base64,"))
         .map_err(|_| "A imagem gerada é inválida.".to_string())?;
     let base = pasta_retrospectivas(&app)?;
-    stats::salvar_png(&base, &periodo, &png).map(|p| p.display().to_string())
+    let arquivo = stats::salvar_png(&base, &periodo, &png)?;
+    #[cfg(target_os = "android")]
+    mpris::indexar(&arquivo);
+    Ok(arquivo.display().to_string())
 }
 
 #[tauri::command]
