@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::eq;
 use crate::ganho::{self, Ganho};
@@ -54,7 +54,7 @@ pub(crate) fn gst_iniciar() -> Result<(), gst::glib::Error> {
     Ok(())
 }
 
-#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Estado {
     Parado,
@@ -62,7 +62,7 @@ pub enum Estado {
     Pausado,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct EstadoPlayer {
     pub id: Option<i64>,
     pub estado: Estado,
@@ -126,7 +126,19 @@ impl Interno {
 
 type Pedir = dyn Fn() -> Option<Proxima> + Send + Sync;
 
-pub struct Player {
+/// Player compartilhável: o motor e a tela do Tauri seguram cópias do mesmo player
+/// (`Clone` só copia o `Arc`); ele para quando a última cópia some.
+#[derive(Clone)]
+pub struct Player(Arc<PlayerInterno>);
+
+impl std::ops::Deref for Player {
+    type Target = PlayerInterno;
+    fn deref(&self) -> &PlayerInterno {
+        &self.0
+    }
+}
+
+pub struct PlayerInterno {
     decks: [gst::Element; 2],
     /// Equalizador de cada deck (ausente se o plugin não estiver instalado).
     eqs: [Option<gst::Element>; 2],
@@ -137,7 +149,7 @@ pub struct Player {
 
 /// No app o player vive até o fim; nos testes cada um é descartado. Sem isto a thread de
 /// `vigiar` e os `playbin` seguiriam vivos (e tocando) até o processo terminar.
-impl Drop for Player {
+impl Drop for PlayerInterno {
     fn drop(&mut self) {
         self.encerrar.store(true, Ordering::SeqCst);
         for d in &self.decks {
@@ -198,10 +210,19 @@ fn uri_de(path: &str) -> Result<String, String> {
 }
 
 impl Player {
+    pub fn new(
+        avisar: impl Fn(EstadoPlayer) + Send + 'static,
+        pedir_proxima: impl Fn() -> Option<Proxima> + Send + Sync + 'static,
+    ) -> Result<Self, String> {
+        PlayerInterno::new(avisar, pedir_proxima).map(|p| Player(Arc::new(p)))
+    }
+}
+
+impl PlayerInterno {
     /// `avisar` recebe cada mudança de estado e o progresso (a cada 250 ms tocando).
     /// `pedir_proxima` é chamada perto do fim da faixa (uma vez por faixa) e devolve a
     /// seguinte. `None`: a reprodução termina normalmente.
-    pub fn new(
+    fn new(
         avisar: impl Fn(EstadoPlayer) + Send + 'static,
         pedir_proxima: impl Fn() -> Option<Proxima> + Send + Sync + 'static,
     ) -> Result<Self, String> {

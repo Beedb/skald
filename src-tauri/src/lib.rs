@@ -48,10 +48,100 @@ mod rganalise;
 mod saida;
 mod search;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// O motor do processo (banco, player, fila…), compartilhado com a tela.
+type Ctx = Arc<motor::Motor>;
+
+/// O motor visto pela tela.
+fn m(app: &AppHandle) -> Ctx {
+    app.state::<Ctx>().inner().clone()
+}
+
+/// Liga o motor uma vez por processo, sem a tela: banco, estados, player com as
+/// configurações, aleatório/repetir, retomar e temporizador. Quem chegar depois (no Android,
+/// a tela depois do carro/widget, ou o contrário) recebe o mesmo motor.
+pub(crate) fn iniciar_motor(pastas: caminhos::Pastas) -> Result<Ctx, String> {
+    motor::ligar_uma_vez(|| {
+        let conn = motor::abrir_banco(pastas)?;
+        let cfg = settings::carregar(&conn).map_err(|e| e.to_string())?;
+        let (aleatorio, repetir) = settings::modos_fila(&conn).map_err(|e| e.to_string())?;
+        let saida_escolhida = settings::saida(&conn).map_err(|e| e.to_string())?;
+        let mut fila = queue::Fila::default();
+        fila.definir_aleatorio(aleatorio);
+        fila.definir_repetir(repetir);
+        // O player avisa o motor do processo (instalado logo abaixo, antes de tocar algo).
+        let player = player::Player::new(
+            |estado| {
+                if let Some(m) = motor::obter() {
+                    ao_mudar_player(&m, estado);
+                }
+            },
+            || motor::obter().and_then(|m| preparar_proxima(&m)),
+        )?;
+        player.definir_crossfade(cfg.crossfade_ms);
+        player.definir_normalizacao(cfg.normalizacao);
+        player.definir_equalizador(cfg.equalizador.efetivas(&cfg.equalizador_bandas));
+        let mut mt = motor::Montagem::default();
+        mt.guardar(db::Db(Arc::new(Mutex::new(conn))))
+            .guardar(player.clone())
+            .guardar(FilaState(Arc::new(Mutex::new(fila))))
+            .guardar(HistoricoState(Arc::new(Mutex::new(None))))
+            .guardar(OrigemState(Arc::new(Mutex::new(None))))
+            .guardar(RetomarState(Arc::new(Mutex::new(RetomarControle::default()))))
+            .guardar(GaplessState(Arc::new(Mutex::new(None))))
+            .guardar(TemporizadorState(Arc::new(Mutex::new(temporizador::Temporizador::default()))));
+        let motor = motor::instalar(mt.pronto());
+        // Saída escolhida: procurada numa thread; se sumiu, fica a padrão do sistema.
+        #[cfg(any(target_os = "linux", windows))]
+        if let Some(chave) = saida_escolhida {
+            let p = player.clone();
+            std::thread::spawn(move || {
+                if let Some(e) = saida::criar(&chave) {
+                    p.definir_saida(Some(e));
+                }
+            });
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let _ = saida_escolhida;
+        // Pode levar até alguns segundos (abrir o arquivo): numa thread.
+        let h = motor.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = retomar_reproducao(&h) {
+                eprintln!("retomar: {e}");
+            }
+        });
+        retomar_temporizador(&motor);
+        Ok(motor)
+    })
+}
+
+/// Cada aviso do player: histórico, retomar, eventos e o avanço no fim da faixa.
+fn ao_mudar_player(m: &Ctx, estado: player::EstadoPlayer) {
+    let fim = estado.fim;
+    if estado.transicao {
+        if let Some(id) = estado.id {
+            concluir_transicao(m, id);
+        }
+    }
+    acompanhar_sessao(m, &estado);
+    acompanhar_retomar(m, &estado);
+    let _ = m.emit("player-estado", &estado);
+    if fim && encerrar_por_temporizador(m) {
+        // A música atual terminou e o temporizador pediu para parar aqui.
+    } else if fim {
+        // Fora da thread do barramento, para não bloqueá-la.
+        let h = m.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = avancar(&h, true) {
+                let _ = h.emit("player-erro", e);
+            }
+        });
+    }
+}
 
 #[derive(Serialize)]
 struct DbStatus {
@@ -104,7 +194,7 @@ fn importar_pasta(app: &AppHandle, path: &str) -> Result<import::ImportResumo, S
         resumo.duplicados += import::preencher_hashes(&app.state::<db::Db>().0)?;
         reconciliar_movidos(app, &mut resumo)?;
         if resumo.adicionados > 0 {
-            incluir_novas(app, Origem::Biblioteca)?;
+            incluir_novas(&m(app), Origem::Biblioteca)?;
         }
         podcasts::sincronizar(&app.state::<db::Db>().0)?;
         audiolivros::sincronizar(&app.state::<db::Db>().0)?;
@@ -162,9 +252,9 @@ fn play_episode(app: AppHandle, id: i64) -> Result<(), String> {
             .ok_or("Este episódio não tem áudio neste aparelho.")?
     };
     app.state::<FilaState>().0.lock().map_err(erro_db)?.tocar_do_contexto(vec![media], media);
-    definir_origem(&app, None)?;
+    definir_origem(&m(&app), None)?;
     let _ = app.emit(EVENTO_FILA, ());
-    tocar_id(&app, media)
+    tocar_id(&m(&app), media)
 }
 
 /// Faixa atual é um episódio ou um capítulo de audiolivro? (o player mostra −15/+30 s e a
@@ -254,9 +344,9 @@ fn play_audiobook(app: AppHandle, id: i64, capitulo: Option<i64>) -> Result<(), 
         }
     };
     app.state::<FilaState>().0.lock().map_err(erro_db)?.tocar_do_contexto(vec![media], media);
-    definir_origem(&app, None)?;
+    definir_origem(&m(&app), None)?;
     let _ = app.emit(EVENTO_FILA, ());
-    tocar_id(&app, media)?;
+    tocar_id(&m(&app), media)?;
     let _ = app.emit(EVENTO_AUDIOLIVROS, ());
     Ok(())
 }
@@ -517,7 +607,7 @@ async fn import_files(app: tauri::AppHandle, paths: Vec<String>) -> Result<impor
         resumo.duplicados += import::preencher_hashes(&app.state::<db::Db>().0)?;
         reconciliar_movidos(&app, &mut resumo)?;
         if resumo.adicionados > 0 {
-            incluir_novas(&app, Origem::Biblioteca)?;
+            incluir_novas(&m(&app), Origem::Biblioteca)?;
         }
         Ok(resumo)
     })
@@ -549,7 +639,7 @@ pub(crate) fn biblioteca_mudou(app: &AppHandle, mut resumo: import::ImportResumo
         return;
     }
     if resumo.adicionados > 0 {
-        let _ = incluir_novas(app, Origem::Biblioteca);
+        let _ = incluir_novas(&m(app), Origem::Biblioteca);
     }
     let _ = app.emit(EVENTO_BIBLIOTECA, &resumo);
 }
@@ -611,7 +701,7 @@ fn depois_de_remover(app: &AppHandle, ids: &[i64]) -> Result<(), String> {
         fila.atual().is_some_and(|a| conjunto.contains(&a))
     };
     if atual_saiu {
-        avancar(app, false)?;
+        avancar(&m(app), false)?;
     }
     // Episódios locais e livros sem arquivos saem junto.
     podcasts::sincronizar(&app.state::<db::Db>().0)?;
@@ -771,7 +861,8 @@ fn count_media(db: State<db::Db>, busca: Option<String>) -> Result<i64, String> 
     library::contar(&conn, busca.as_deref().unwrap_or("")).map_err(|e| e.to_string())
 }
 
-struct FilaState(Mutex<queue::Fila>);
+#[derive(Clone)]
+struct FilaState(Arc<Mutex<queue::Fila>>);
 
 /// De onde veio o contexto da fila, para incluir nele músicas novas (Shuffle Bag).
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -780,10 +871,11 @@ enum Origem {
     Playlist(i64, playlists::Ordem),
 }
 
-struct OrigemState(Mutex<Option<Origem>>);
+#[derive(Clone)]
+struct OrigemState(Arc<Mutex<Option<Origem>>>);
 
 /// Acrescenta ao contexto da fila as músicas novas de `origem`, se ela for a origem atual.
-fn incluir_novas(app: &AppHandle, origem: Origem) -> Result<(), String> {
+fn incluir_novas(app: &Ctx, origem: Origem) -> Result<(), String> {
     if *app.state::<OrigemState>().0.lock().map_err(erro_db)? != Some(origem) {
         return Ok(());
     }
@@ -800,7 +892,7 @@ fn incluir_novas(app: &AppHandle, origem: Origem) -> Result<(), String> {
     Ok(())
 }
 
-fn definir_origem(app: &AppHandle, origem: Option<Origem>) -> Result<(), String> {
+fn definir_origem(app: &Ctx, origem: Option<Origem>) -> Result<(), String> {
     *app.state::<OrigemState>().0.lock().map_err(erro_db)? = origem;
     Ok(())
 }
@@ -824,10 +916,11 @@ struct RetomarControle {
     sessao_pendente: Option<i64>,
 }
 
-struct RetomarState(Mutex<RetomarControle>);
+#[derive(Clone)]
+struct RetomarState(Arc<Mutex<RetomarControle>>);
 
 /// Grava fila, posição e origem. Falhas são ignoradas (a reprodução não depende disso).
-fn salvar_retomar(app: &AppHandle, posicao_ms: u64) {
+fn salvar_retomar(app: &Ctx, posicao_ms: u64) {
     let Ok(fila) = app.state::<FilaState>().0.lock().map(|f| f.clone()) else { return };
     let Ok(origem) = app.state::<OrigemState>().0.lock().map(|o| *o) else { return };
     let Ok(json) = serde_json::to_string(&Retomar { fila, posicao_ms, origem }) else { return };
@@ -837,7 +930,7 @@ fn salvar_retomar(app: &AppHandle, posicao_ms: u64) {
 }
 
 /// Chamada a cada aviso do player: grava ao trocar de faixa ou de estado e a cada 5 s tocando.
-fn acompanhar_retomar(app: &AppHandle, estado: &player::EstadoPlayer) {
+fn acompanhar_retomar(app: &Ctx, estado: &player::EstadoPlayer) {
     let estado_r = app.state::<RetomarState>();
     let Ok(mut c) = estado_r.0.lock() else { return };
     // Avisos de uma faixa que acabou de terminar: a próxima ainda vai ser escolhida.
@@ -877,7 +970,7 @@ fn acompanhar_retomar(app: &AppHandle, estado: &player::EstadoPlayer) {
 }
 
 /// Ao abrir: volta a fila e deixa a última música pausada no ponto em que parou.
-fn retomar_reproducao(app: &AppHandle) -> Result<(), String> {
+fn retomar_reproducao(app: &Ctx) -> Result<(), String> {
     let db = app.state::<db::Db>();
     let json = {
         let conn = db.0.lock().map_err(erro_db)?;
@@ -918,7 +1011,8 @@ fn erro_db<T>(_: T) -> String {
 }
 
 /// Sessão da faixa em reprodução, para o histórico (seção 11).
-struct HistoricoState(Mutex<Option<history::Sessao>>);
+#[derive(Clone)]
+struct HistoricoState(Arc<Mutex<Option<history::Sessao>>>);
 
 const EVENTO_HISTORICO: &str = "historico-mudou";
 
@@ -932,7 +1026,7 @@ fn unix_agora() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-fn gravar_sessao(app: &AppHandle, s: &history::Sessao) {
+fn gravar_sessao(app: &Ctx, s: &history::Sessao) {
     let db = app.state::<db::Db>();
     if let Ok(conn) = db.0.lock() {
         let _ = history::gravar(&conn, s);
@@ -940,7 +1034,7 @@ fn gravar_sessao(app: &AppHandle, s: &history::Sessao) {
 }
 
 /// Fecha a sessão atual (se houver) e grava o tempo ouvido. Falhas aqui nunca impedem a reprodução.
-fn encerrar_sessao(app: &AppHandle, concluida: bool) {
+fn encerrar_sessao(app: &Ctx, concluida: bool) {
     let estado_hist = app.state::<HistoricoState>();
     let Ok(mut hist) = estado_hist.0.lock() else { return };
     if let Some(mut s) = hist.take() {
@@ -958,7 +1052,7 @@ fn encerrar_sessao(app: &AppHandle, concluida: bool) {
     }
 }
 
-fn iniciar_sessao(app: &AppHandle, media_id: i64) {
+fn iniciar_sessao(app: &Ctx, media_id: i64) {
     let estado_hist = app.state::<HistoricoState>();
     let Ok(mut hist) = estado_hist.0.lock() else { return };
     let registro = {
@@ -976,7 +1070,7 @@ fn iniciar_sessao(app: &AppHandle, media_id: i64) {
 }
 
 /// Atualiza a sessão com cada aviso do player.
-fn acompanhar_sessao(app: &AppHandle, estado: &player::EstadoPlayer) {
+fn acompanhar_sessao(app: &Ctx, estado: &player::EstadoPlayer) {
     if estado.fim || estado.erro.is_some() {
         return encerrar_sessao(app, estado.fim);
     }
@@ -1011,13 +1105,14 @@ struct Pendente {
     continuou: bool,
 }
 
-struct GaplessState(Mutex<Option<Pendente>>);
+#[derive(Clone)]
+struct GaplessState(Arc<Mutex<Option<Pendente>>>);
 
 /// Chamada pelo player pouco antes do fim da faixa: escolhe a seguinte numa cópia da fila
 /// (respeitando fila manual, aleatório e repetir) e pula arquivos ausentes.
 /// Fim da fila (sem repetir): com "Continuar tocando", as músicas que seguem depois de
 /// `ultima` (mesmo artista, mesmo gênero, biblioteca inteira).
-fn continuacao(app: &AppHandle, ultima: Option<i64>) -> Option<Vec<i64>> {
+fn continuacao(app: &Ctx, ultima: Option<i64>) -> Option<Vec<i64>> {
     let db = app.state::<db::Db>();
     let conn = db.0.lock().ok()?;
     // Audiolivro: o capítulo seguinte, sempre (é a continuação do mesmo livro); no fim, para.
@@ -1035,7 +1130,7 @@ fn continuacao(app: &AppHandle, ultima: Option<i64>) -> Option<Vec<i64>> {
     colecao::continuacao(&conn, ultima).ok().filter(|ids| !ids.is_empty())
 }
 
-fn preparar_proxima(app: &AppHandle) -> Option<player::Proxima> {
+fn preparar_proxima(app: &Ctx) -> Option<player::Proxima> {
     // Temporizador "fim desta música": nada é emendado; a faixa termina e para.
     if app.state::<TemporizadorState>().0.lock().ok()?.fim_da_faixa() {
         return None;
@@ -1080,7 +1175,7 @@ fn preparar_proxima(app: &AppHandle) -> Option<player::Proxima> {
 }
 
 /// A faixa preparada começou a tocar: avança a fila e troca a sessão do histórico.
-fn concluir_transicao(app: &AppHandle, id: i64) {
+fn concluir_transicao(app: &Ctx, id: i64) {
     let pendente = app.state::<GaplessState>().0.lock().ok().and_then(|mut p| p.take());
     let corrigir = {
         let fila = app.state::<FilaState>();
@@ -1112,7 +1207,7 @@ fn concluir_transicao(app: &AppHandle, id: i64) {
 }
 
 /// ReplayGain das tags; sem elas, o calculado pelo Skáld (análise em segundo plano).
-fn ganho_de(app: &AppHandle, id: i64, path: &str) -> ganho::Ganho {
+fn ganho_de(app: &Ctx, id: i64, path: &str) -> ganho::Ganho {
     let g = ganho::ler(std::path::Path::new(path));
     let mut g = if g.faixa.is_some() || g.album.is_some() {
         g
@@ -1132,7 +1227,7 @@ fn falado(conn: &rusqlite::Connection, id: i64) -> bool {
 }
 
 /// Velocidade de reprodução: a da fala para podcasts e audiolivros, 1× para música.
-fn velocidade_de(app: &AppHandle, id: i64) -> f64 {
+fn velocidade_de(app: &Ctx, id: i64) -> f64 {
     let db = app.state::<db::Db>();
     let Ok(conn) = db.0.lock() else { return 1.0 };
     if falado(&conn, id) {
@@ -1150,7 +1245,7 @@ fn replaygain_status(db: State<db::Db>) -> Result<rganalise::Situacao, String> {
 }
 
 /// Toca `id` no player. Arquivo ausente é marcado como não encontrado (registro mantido).
-fn tocar_id(app: &AppHandle, id: i64) -> Result<(), String> {
+fn tocar_id(app: &Ctx, id: i64) -> Result<(), String> {
     let path = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
@@ -1193,7 +1288,7 @@ fn tocar_id(app: &AppHandle, id: i64) -> Result<(), String> {
 
 /// Toca a próxima da fila, pulando arquivos ausentes. Sem próxima, para.
 /// `automatica`: a faixa terminou sozinha (aí "repetir faixa" vale).
-fn avancar(app: &AppHandle, automatica: bool) -> Result<(), String> {
+fn avancar(app: &Ctx, automatica: bool) -> Result<(), String> {
     let fila = app.state::<FilaState>();
     let mut resultado = Ok(());
     let mut continuou = false;
@@ -1231,9 +1326,9 @@ fn play_media(app: AppHandle, fila: State<FilaState>, id: i64, busca: Option<Str
     };
     fila.0.lock().map_err(erro_db)?.tocar_do_contexto(ids, id);
     let busca_vazia = busca.as_deref().unwrap_or("").trim().is_empty();
-    definir_origem(&app, busca_vazia.then_some(Origem::Biblioteca))?;
+    definir_origem(&m(&app), busca_vazia.then_some(Origem::Biblioteca))?;
     let _ = app.emit(EVENTO_FILA, ());
-    tocar_id(&app, id)
+    tocar_id(&m(&app), id)
 }
 
 const EVENTO_PLAYLISTS: &str = "playlists-mudou";
@@ -1468,7 +1563,7 @@ fn playlist_add(app: AppHandle, id: i64, media_ids: Vec<i64>) -> Result<(), Stri
     let origem = *app.state::<OrigemState>().0.lock().map_err(erro_db)?;
     if let Some(o @ Origem::Playlist(tocando, _)) = origem {
         if tocando == id {
-            incluir_novas(&app, o)?;
+            incluir_novas(&m(&app), o)?;
         }
     }
     Ok(())
@@ -1510,9 +1605,9 @@ fn play_playlist(app: AppHandle, fila: State<FilaState>, id: i64, ordem: playlis
         playlists::marcar_tocada(&conn, id)?;
     }
     let _ = app.emit(EVENTO_PLAYLISTS, ());
-    definir_origem(&app, Some(Origem::Playlist(id, ordem)))?;
+    definir_origem(&m(&app), Some(Origem::Playlist(id, ordem)))?;
     let _ = app.emit(EVENTO_FILA, ());
-    tocar_id(&app, musica)
+    tocar_id(&m(&app), musica)
 }
 
 #[derive(serde::Serialize)]
@@ -1543,13 +1638,13 @@ fn related_tracks(db: State<db::Db>, id: i64) -> Result<colecao::Relacionadas, S
 
 /// Toca um mix da tela inicial (geral, gênero ou artista), sorteado na hora.
 #[tauri::command]
-fn play_mix(app: AppHandle, fila: State<FilaState>, tipo: mixes::Tipo, valor: Option<String>) -> Result<(), String> {
+fn play_mix(app: AppHandle, tipo: mixes::Tipo, valor: Option<String>) -> Result<(), String> {
     let ids = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
         mixes::ids(&conn, tipo, valor.as_deref()).map_err(|e| e.to_string())?
     };
-    tocar_lista(&app, &fila, ids, 0)
+    tocar_lista(&m(&app), ids, 0)
 }
 
 #[tauri::command]
@@ -1574,28 +1669,28 @@ fn album_tracks(db: State<db::Db>, chave: colecao::ChaveAlbum) -> Result<Vec<col
 
 /// Toca o álbum a partir da faixa `indice` (o álbum vira o contexto da fila).
 #[tauri::command]
-fn play_album(app: AppHandle, fila: State<FilaState>, chave: colecao::ChaveAlbum, indice: usize) -> Result<(), String> {
+fn play_album(app: AppHandle, chave: colecao::ChaveAlbum, indice: usize) -> Result<(), String> {
     let ids: Vec<i64> = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
         colecao::faixas_do_album(&conn, &chave).map_err(|e| e.to_string())?.into_iter().map(|f| f.media.id).collect()
     };
-    tocar_lista(&app, &fila, ids, indice)
+    tocar_lista(&m(&app), ids, indice)
 }
 
 /// Toca todas as músicas do artista (nulo: sem artista).
 #[tauri::command]
-fn play_artist(app: AppHandle, fila: State<FilaState>, artista: Option<String>) -> Result<(), String> {
+fn play_artist(app: AppHandle, artista: Option<String>) -> Result<(), String> {
     let ids = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
         colecao::ids_do_artista(&conn, artista.as_deref()).map_err(|e| e.to_string())?
     };
-    tocar_lista(&app, &fila, ids, 0)
+    tocar_lista(&m(&app), ids, 0)
 }
 
-fn tocar_lista(app: &AppHandle, fila: &FilaState, ids: Vec<i64>, indice: usize) -> Result<(), String> {
-    let musica = fila.0.lock().map_err(erro_db)?.tocar_do_contexto_em(ids, indice).ok_or("Nada para tocar.")?;
+fn tocar_lista(app: &Ctx, ids: Vec<i64>, indice: usize) -> Result<(), String> {
+    let musica = app.state::<FilaState>().0.lock().map_err(erro_db)?.tocar_do_contexto_em(ids, indice).ok_or("Nada para tocar.")?;
     definir_origem(app, None)?;
     let _ = app.emit(EVENTO_FILA, ());
     tocar_id(app, musica)
@@ -1716,7 +1811,7 @@ fn history_count(db: State<db::Db>) -> Result<i64, String> {
 
 #[tauri::command]
 fn next_track(app: AppHandle) -> Result<(), String> {
-    avancar(&app, false)
+    avancar(&m(&app), false)
 }
 
 #[tauri::command]
@@ -1737,11 +1832,11 @@ fn set_repeat(app: AppHandle, fila: State<FilaState>, db: State<db::Db>, modo: q
 
 #[tauri::command]
 fn previous_track(app: AppHandle) -> Result<(), String> {
-    voltar(&app)
+    voltar(&m(&app))
 }
 
 /// Depois de 3 s volta ao início da faixa; antes disso, vai para a anterior.
-fn voltar(app: &AppHandle) -> Result<(), String> {
+fn voltar(app: &Ctx) -> Result<(), String> {
     let fila = app.state::<FilaState>();
     let player = app.state::<player::Player>();
     if player.posicao_ms() > 3000 {
@@ -1810,7 +1905,7 @@ fn queue_move(app: AppHandle, fila: State<FilaState>, de: usize, para: usize) ->
 #[tauri::command]
 fn queue_clear(app: AppHandle, fila: State<FilaState>) -> Result<(), String> {
     fila.0.lock().map_err(erro_db)?.limpar();
-    definir_origem(&app, None)?;
+    definir_origem(&m(&app), None)?;
     let _ = app.emit(EVENTO_FILA, ());
     Ok(())
 }
@@ -1824,7 +1919,7 @@ fn queue_jump(app: AppHandle, fila: State<FilaState>, manual: bool, posicao: usi
     };
     let _ = app.emit(EVENTO_FILA, ());
     match id {
-        Some(id) => tocar_id(&app, id),
+        Some(id) => tocar_id(&m(&app), id),
         None => Ok(()),
     }
 }
@@ -1836,12 +1931,13 @@ fn queue_remove(app: AppHandle, fila: State<FilaState>, posicao: usize) -> Resul
     Ok(())
 }
 
-struct TemporizadorState(Mutex<temporizador::Temporizador>);
+#[derive(Clone)]
+struct TemporizadorState(Arc<Mutex<temporizador::Temporizador>>);
 
 const EVENTO_TEMPORIZADOR: &str = "temporizador-mudou";
 
 /// No fim natural de uma faixa: se o temporizador é "fim desta música", desliga-o e diz para não avançar.
-fn encerrar_por_temporizador(app: &AppHandle) -> bool {
+fn encerrar_por_temporizador(app: &Ctx) -> bool {
     let estado = app.state::<TemporizadorState>();
     let Ok(mut t) = estado.0.lock() else { return false };
     if !t.fim_da_faixa() {
@@ -1855,7 +1951,7 @@ fn encerrar_por_temporizador(app: &AppHandle) -> bool {
 }
 
 /// Guarda o temporizador no banco para continuar depois de fechar e abrir o app.
-fn salvar_temporizador(app: &AppHandle, modo: Option<temporizador::Modo>) {
+fn salvar_temporizador(app: &Ctx, modo: Option<temporizador::Modo>) {
     use temporizador::Modo;
     let salvo = modo.map(|m| match m {
         Modo::FimDaFaixa => settings::TemporizadorSalvo::FimDaFaixa,
@@ -1874,7 +1970,7 @@ fn unix_agora_ms() -> i64 {
 }
 
 /// Liga (ou desliga) o temporizador: estado, contagem, volume, banco e aviso à tela.
-fn aplicar_temporizador(app: &AppHandle, modo: Option<temporizador::Modo>) -> Result<(), String> {
+fn aplicar_temporizador(app: &Ctx, modo: Option<temporizador::Modo>) -> Result<(), String> {
     let geracao = app.state::<TemporizadorState>().0.lock().map_err(erro_db)?.definir(modo);
     app.state::<player::Player>().atenuar(1.0);
     if let Some(temporizador::Modo::Ate(fim)) = modo {
@@ -1887,7 +1983,7 @@ fn aplicar_temporizador(app: &AppHandle, modo: Option<temporizador::Modo>) -> Re
 }
 
 /// Ao abrir: retoma o temporizador salvo, se ainda não acabou.
-fn retomar_temporizador(app: &AppHandle) {
+fn retomar_temporizador(app: &Ctx) {
     use std::time::{Duration, Instant};
     let salvo = app.state::<db::Db>().0.lock().ok().and_then(|c| settings::temporizador(&c).ok().flatten());
     let modo = match salvo {
@@ -1912,11 +2008,11 @@ fn sleep_timer_set(app: AppHandle, minutos: Option<u32>, fim_da_faixa: bool) -> 
         (None, false) => None,
     };
     // A emenda já preparada para a próxima só respeita o modo novo na troca seguinte.
-    aplicar_temporizador(&app, modo)
+    aplicar_temporizador(&m(&app), modo)
 }
 
 /// Espera o fim do temporizador, baixando o volume nos últimos segundos; então pausa.
-fn contar_temporizador(app: AppHandle, geracao: u64, fim: std::time::Instant) {
+fn contar_temporizador(app: Ctx, geracao: u64, fim: std::time::Instant) {
     use std::time::{Duration, Instant};
     loop {
         let vale = app.state::<TemporizadorState>().0.lock().is_ok_and(|t| t.geracao() == geracao);
@@ -2075,7 +2171,7 @@ fn toggle_pause(app: AppHandle, player: State<player::Player>) -> Result<(), Str
     // Retomada sem o arquivo carregado (sumiu ao abrir): tenta tocar a atual da fila.
     if player.estado().id.is_none() {
         if let Some(id) = app.state::<FilaState>().0.lock().map_err(erro_db)?.atual() {
-            return tocar_id(&app, id);
+            return tocar_id(&m(&app), id);
         }
     }
     player.alternar_pausa()
@@ -2177,7 +2273,7 @@ fn backup_temporario() -> Result<std::path::PathBuf, String> {
 fn backup_restore(app: AppHandle, origem: String) -> Result<String, String> {
     let pasta = crate::caminhos::dados()?;
     let seguranca = backup::copia_de_seguranca(&pasta, unix_agora());
-    encerrar_sessao(&app, false);
+    encerrar_sessao(&m(&app), false);
     {
         let db = app.state::<db::Db>();
         let mut conn = db.0.lock().map_err(erro_db)?;
@@ -2196,7 +2292,7 @@ fn backup_restore(app: AppHandle, origem: String) -> Result<String, String> {
         }
     }
     *app.state::<FilaState>().0.lock().map_err(erro_db)? = queue::Fila::default();
-    definir_origem(&app, None)?;
+    definir_origem(&m(&app), None)?;
     let _ = app.emit(EVENTO_FILA, ());
     Ok(seguranca.display().to_string())
 }
@@ -2327,13 +2423,13 @@ fn category_rename(app: AppHandle, db: State<db::Db>, id: i64, nome: String) -> 
 
 /// Toca a categoria a partir da música `indice` (ordem da biblioteca).
 #[tauri::command]
-fn play_category(app: AppHandle, fila: State<FilaState>, id: i64, indice: usize) -> Result<(), String> {
+fn play_category(app: AppHandle, id: i64, indice: usize) -> Result<(), String> {
     let ids = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
         categorias::ids(&conn, id).map_err(|e| e.to_string())?
     };
-    tocar_lista(&app, &fila, ids, indice)
+    tocar_lista(&m(&app), ids, indice)
 }
 
 /// O reconhecimento pelo som (AcoustID) existe nesta versão?
@@ -2509,8 +2605,8 @@ fn definir_bandeja(app: &AppHandle, ativo: bool) -> Result<(), String> {
                 let r = match ev.id().as_ref() {
                     "mostrar" => Ok(mostrar_janela(app)),
                     "pausa" => app.state::<player::Player>().alternar_pausa(),
-                    "proxima" => avancar(app, false),
-                    "anterior" => voltar(app),
+                    "proxima" => avancar(&m(app), false),
+                    "anterior" => voltar(&m(app)),
                     "sair" => Ok(app.exit(0)),
                     _ => Ok(()),
                 };
@@ -3075,102 +3171,55 @@ pub fn run() {
                 cache: app.path().app_cache_dir()?,
                 musica: app.path().audio_dir().ok(),
             };
-            let conn = motor::abrir_banco(pastas)?;
-            app.manage(db::Db(Mutex::new(conn)));
-            app.manage(FilaState(Mutex::new(queue::Fila::default())));
-            app.manage(HistoricoState(Mutex::new(None)));
-            app.manage(OrigemState(Mutex::new(None)));
+            let motor = iniciar_motor(pastas)?;
+            // A tela usa os mesmos estados do motor (cópias do mesmo `Arc`).
+            app.manage(motor.state::<db::Db>().clone());
+            app.manage(motor.state::<player::Player>().clone());
+            app.manage(motor.state::<FilaState>().clone());
+            app.manage(motor.state::<HistoricoState>().clone());
+            app.manage(motor.state::<OrigemState>().clone());
+            app.manage(motor.state::<RetomarState>().clone());
+            app.manage(motor.state::<GaplessState>().clone());
+            app.manage(motor.state::<TemporizadorState>().clone());
+            app.manage(motor.clone());
             app.manage(DownloadsState(Mutex::new(Default::default())));
             app.manage(TarefasDaTela::default());
-            app.manage(RetomarState(Mutex::new(RetomarControle::default())));
-            app.manage(GaplessState(Mutex::new(None)));
             app.manage(NotificadaState(Mutex::new(None)));
-            app.manage(TemporizadorState(Mutex::new(temporizador::Temporizador::default())));
-            app.manage(watch::Vigia::iniciar(app.handle().clone())?);
-            watch::Vigia::retomar(app.handle().clone());
-            let handle = app.handle().clone();
-            let h_proxima = app.handle().clone();
-            app.manage(player::Player::new(move |estado| {
-                let fim = estado.fim;
-                if estado.transicao {
-                    if let Some(id) = estado.id {
-                        concluir_transicao(&handle, id);
+            // Eventos do motor → tela (mesmos nomes de sempre); estado do player → MPRIS e
+            // notificação de troca de música.
+            let h = app.handle().clone();
+            motor.ouvir(move |nome, valor| {
+                if nome == "player-estado" {
+                    if let Ok(estado) = serde_json::from_value::<player::EstadoPlayer>(valor.clone()) {
+                        notificar_troca(&h, &estado);
+                        if let Some(mp) = h.try_state::<mpris::Mpris>() {
+                            mp.atualizar(&h, &estado);
+                        }
                     }
                 }
-                acompanhar_sessao(&handle, &estado);
-                acompanhar_retomar(&handle, &estado);
-                notificar_troca(&handle, &estado);
-                if let Some(m) = handle.try_state::<mpris::Mpris>() {
-                    m.atualizar(&handle, &estado);
-                }
-                let _ = handle.emit("player-estado", estado);
-                if fim && encerrar_por_temporizador(&handle) {
-                    // A música atual terminou e o temporizador pediu para parar aqui.
-                } else if fim {
-                    // Fora da thread do barramento, para não bloqueá-la.
-                    let h = handle.clone();
-                    std::thread::spawn(move || {
-                        if let Err(e) = avancar(&h, true) {
-                            let _ = h.emit("player-erro", e);
-                        }
-                    });
-                }
-            }, move || preparar_proxima(&h_proxima))?);
+                let _ = h.emit(nome, valor.clone());
+            });
+            app.manage(watch::Vigia::iniciar(app.handle().clone())?);
+            watch::Vigia::retomar(app.handle().clone());
+            // Fone desconectado (Bluetooth/USB, ou a saída escolhida sumiu): pausa, como no
+            // Android. Fone de fio no mesmo conector não some da lista e não é percebido.
+            #[cfg(any(target_os = "linux", windows))]
             {
-                let db = app.state::<db::Db>();
-                let conn = db.0.lock().map_err(erro_db)?;
-                let cfg = settings::carregar(&conn)?;
-                app.state::<player::Player>().definir_crossfade(cfg.crossfade_ms);
-                app.state::<player::Player>().definir_normalizacao(cfg.normalizacao);
-                app.state::<player::Player>().definir_equalizador(cfg.equalizador.efetivas(&cfg.equalizador_bandas));
-                // Fone desconectado (Bluetooth/USB, ou a saída escolhida sumiu): pausa, como no
-                // Android. Fone de fio no mesmo conector não some da lista e não é percebido.
-                #[cfg(any(target_os = "linux", windows))]
-                {
-                    let h = app.handle().clone();
-                    saida::vigiar(move |chave, removivel| {
-                        let escolhida = h
-                            .state::<db::Db>()
-                            .0
-                            .lock()
-                            .ok()
-                            .and_then(|c| settings::saida(&c).ok().flatten());
-                        let em_uso = match escolhida {
-                            Some(e) => e == chave,
-                            None => removivel,
-                        };
-                        if em_uso {
-                            let _ = h.state::<player::Player>().pausar();
-                        }
-                    });
-                }
-                // Saída escolhida: procurada numa thread; se sumiu, fica a padrão do sistema.
-                if let Some(chave) = settings::saida(&conn)? {
-                    let h = app.handle().clone();
-                    std::thread::spawn(move || {
-                        if let Some(e) = saida::criar(&chave) {
-                            h.state::<player::Player>().definir_saida(Some(e));
-                        }
-                    });
-                }
-                // Aleatório e repetir voltam como estavam.
-                let (aleatorio, repetir) = settings::modos_fila(&conn)?;
-                let fila = app.state::<FilaState>();
-                let mut f = fila.0.lock().map_err(erro_db)?;
-                f.definir_aleatorio(aleatorio);
-                f.definir_repetir(repetir);
+                let mt = motor.clone();
+                saida::vigiar(move |chave, removivel| {
+                    let escolhida = mt.state::<db::Db>().0.lock().ok().and_then(|c| settings::saida(&c).ok().flatten());
+                    let em_uso = match escolhida {
+                        Some(e) => e == chave,
+                        None => removivel,
+                    };
+                    if em_uso {
+                        let _ = mt.state::<player::Player>().pausar();
+                    }
+                });
             }
             // Sem D-Bus o app segue sem MPRIS e tenta de novo (o barramento pode subir depois).
             app.manage(MprisStatus(Mutex::new(Some("Conectando…".into()))));
             iniciar_mpris(app.handle().clone());
-            // Pode levar até alguns segundos (abrir o arquivo): fora do setup.
-            let h = app.handle().clone();
-            std::thread::spawn(move || {
-                if let Err(e) = retomar_reproducao(&h) {
-                    eprintln!("retomar: {e}");
-                }
-            });
-            retomar_temporizador(app.handle());
             vigiar_pasta_dados(app.handle().clone());
             rganalise::iniciar(app.handle().clone());
             // Bandeja ligada: cria o ícone; iniciado com o sistema, abre só nela.
@@ -3376,8 +3425,8 @@ pub fn run() {
         .run(|app, evento| {
             // Ao fechar, grava o tempo ouvido da faixa em andamento.
             if let tauri::RunEvent::Exit = evento {
-                salvar_retomar(app, app.state::<player::Player>().posicao_ms());
-                encerrar_sessao(app, false);
+                salvar_retomar(&m(app), app.state::<player::Player>().posicao_ms());
+                encerrar_sessao(&m(app), false);
                 // Grava o arquivo deste aparelho com o histórico de agora.
                 let _ = sincronizar_pasta(app);
             }
