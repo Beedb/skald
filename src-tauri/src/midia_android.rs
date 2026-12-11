@@ -11,11 +11,13 @@ use base64::engine::general_purpose::STANDARD;
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jlong;
 use jni::{JNIEnv, JavaVM};
-use tauri::{AppHandle, Manager};
-
+use crate::motor::Motor;
 use crate::player::{Estado, EstadoPlayer, Player};
 
-static APP: OnceLock<AppHandle> = OnceLock::new();
+type Ctx = std::sync::Arc<Motor>;
+
+/// Notificação de mídia deste processo, ligada pelo motor (`ligar`), com ou sem tela.
+static MIDIA: OnceLock<Mpris> = OnceLock::new();
 
 /// Último estado publicado, para só avisar o Android quando algo muda de verdade.
 struct Publicado {
@@ -37,35 +39,43 @@ pub struct Mpris {
     envio: Mutex<Sender<Pedido>>,
 }
 
-impl Mpris {
-    pub fn iniciar(app: AppHandle) -> Result<Self, String> {
-        let _ = APP.set(app.clone());
-        // Widget: playlists recentes agora e a cada mudança (criar, tocar, capa, itens).
-        {
-            use tauri::Listener;
-            let a = app.clone();
-            std::thread::spawn(move || publicar_playlists(&a));
-            let a = app.clone();
-            app.listen(crate::EVENTO_PLAYLISTS, move |_| {
-                let a = a.clone();
-                std::thread::spawn(move || publicar_playlists(&a));
-            });
+/// Chamado uma vez por `iniciar_motor`: a notificação de mídia e o widget passam a ouvir o
+/// motor (estado do player e mudanças nas playlists), sem depender do Tauri.
+pub fn ligar(motor: &Ctx) {
+    let (envio, recebe) = mpsc::channel();
+    let m = motor.clone();
+    std::thread::spawn(move || trabalhar(m, recebe));
+    let _ = MIDIA.set(Mpris {
+        publicado: Mutex::new(Publicado { id: None, estado: Estado::Parado, posicao_ms: 0, quando: Instant::now() }),
+        envio: Mutex::new(envio),
+    });
+    // Widget: playlists recentes agora e a cada mudança (criar, tocar, capa, itens).
+    let m = motor.clone();
+    std::thread::spawn(move || publicar_playlists(&m));
+    let fraco = std::sync::Arc::downgrade(motor);
+    motor.ouvir(move |nome, valor| match nome {
+        "player-estado" => {
+            if let (Some(midia), Ok(e)) = (MIDIA.get(), serde_json::from_value::<EstadoPlayer>(valor.clone())) {
+                midia.atualizar(&e);
+            }
         }
-        let (envio, recebe) = mpsc::channel();
-        std::thread::spawn(move || trabalhar(app, recebe));
-        Ok(Self {
-            publicado: Mutex::new(Publicado { id: None, estado: Estado::Parado, posicao_ms: 0, quando: Instant::now() }),
-            envio: Mutex::new(envio),
-        })
-    }
+        crate::EVENTO_PLAYLISTS => {
+            if let Some(m) = fraco.upgrade() {
+                std::thread::spawn(move || publicar_playlists(&m));
+            }
+        }
+        _ => {}
+    });
+}
 
+impl Mpris {
     fn estado_atual(&self) -> Estado {
         self.publicado.lock().map(|p| p.estado).unwrap_or(Estado::Parado)
     }
 
     /// Recebe cada aviso do player e repassa só as mudanças: outra faixa, tocando/pausado/
     /// parado ou um salto de posição (busca).
-    pub fn atualizar(&self, _app: &AppHandle, e: &EstadoPlayer) {
+    fn atualizar(&self, e: &EstadoPlayer) {
         let Ok(mut p) = self.publicado.lock() else { return };
         let previsto = match p.estado {
             Estado::Tocando => p.posicao_ms + p.quando.elapsed().as_millis() as u64,
@@ -95,7 +105,7 @@ struct Meta {
 
 /// Uma thread só, para os avisos chegarem ao Android na ordem certa. Ler a capa abre o
 /// arquivo, por isso fica fora da thread do player.
-fn trabalhar(app: AppHandle, recebe: Receiver<Pedido>) {
+fn trabalhar(app: Ctx, recebe: Receiver<Pedido>) {
     let mut meta = Meta::default();
     while let Ok(mut pedido) = recebe.recv() {
         // Vários avisos acumulados: vale o mais recente.
@@ -117,7 +127,7 @@ fn trabalhar(app: AppHandle, recebe: Receiver<Pedido>) {
     }
 }
 
-fn carregar(app: &AppHandle, id: Option<i64>) -> Meta {
+fn carregar(app: &Ctx, id: Option<i64>) -> Meta {
     let Some(id) = id else { return Meta::default() };
     let (musica, detalhes) = {
         let db = app.state::<crate::db::Db>();
@@ -186,7 +196,7 @@ const PLAYLISTS_WIDGET: usize = 5;
 
 /// Playlists para o widget: não vazias, tocadas mais recentemente primeiro (as nunca
 /// tocadas seguem a ordem da lateral), com a capa escolhida ou a miniatura da primeira música.
-fn playlists_widget(app: &AppHandle) -> Vec<(i64, Option<String>)> {
+fn playlists_widget(app: &Ctx) -> Vec<(i64, Option<String>)> {
     let db = app.state::<crate::db::Db>();
     let escolhidas: Vec<(i64, Option<String>, Option<i64>)> = {
         let Ok(conn) = db.0.lock() else { return Vec::new() };
@@ -216,7 +226,7 @@ fn playlists_widget(app: &AppHandle) -> Vec<(i64, Option<String>)> {
 }
 
 /// Manda ao widget uma linha por playlist: `id<TAB>caminho da capa` (caminho vazio = sem capa).
-fn publicar_playlists(app: &AppHandle) {
+fn publicar_playlists(app: &Ctx) {
     let texto: String = playlists_widget(app)
         .into_iter()
         .map(|(id, capa)| format!("{id}\t{}\n", capa.unwrap_or_default()))
@@ -303,6 +313,41 @@ pub extern "system" fn Java_com_skald_app_Midia_iniciarNativo<'l>(
     }
 }
 
+/// O motor do processo; se ainda não existe (sem a tela), liga com as pastas que o Kotlin
+/// informou e espera o "retomar" carregar a última música (até 8 s).
+fn motor_do_processo() -> Option<Ctx> {
+    if let Some(m) = crate::motor::obter() {
+        return Some(m);
+    }
+    let pastas = crate::caminhos::definidas()?;
+    match crate::iniciar_motor(pastas) {
+        Ok(m) => {
+            m.state::<crate::RetomadoState>().esperar(std::time::Duration::from_secs(8));
+            Some(m)
+        }
+        Err(e) => {
+            eprintln!("Motor: {e}");
+            None
+        }
+    }
+}
+
+/// `Midia.iniciarMotor()`: liga o motor sem a tela (Android Auto, widget, notificação).
+/// Volta na hora; o motor sobe numa thread e avisa por `Midia.playlists` (→ `Midia.pronto`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_skald_app_Midia_iniciarMotor<'l>(_env: JNIEnv<'l>, _classe: JClass<'l>) {
+    std::thread::spawn(|| {
+        let _ = motor_do_processo();
+    });
+}
+
+/// `Midia.telaAberta()`: a atividade abriu de novo num processo que já tinha o Tauri (o app
+/// foi tirado dos recentes e o motor seguiu). Recria a janela fora da thread do Android.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_skald_app_Midia_telaAberta<'l>(_env: JNIEnv<'l>, _classe: JClass<'l>) {
+    std::thread::spawn(crate::reabrir_tela);
+}
+
 // ---------- Android Auto: navegação pela biblioteca (MediaBrowserService) ----------
 
 /// Uma linha por item: `id<TAB>título<TAB>subtítulo<TAB>capa<TAB>tipo` (tipo `p` = pasta,
@@ -319,7 +364,7 @@ fn item(id: &str, titulo: &str, subtitulo: &str, capa: Option<String>, pasta: bo
     )
 }
 
-fn navegar(app: &AppHandle, pai: &str) -> String {
+fn navegar(app: &Ctx, pai: &str) -> String {
     let db = app.state::<crate::db::Db>();
     let pasta = crate::caminhos::cache().ok().map(crate::miniaturas::pasta);
     let capa = |id: i64| -> Option<String> {
@@ -400,26 +445,24 @@ pub extern "system" fn Java_com_skald_app_Midia_navegar<'l>(
     pai: JString<'l>,
 ) -> jni::sys::jstring {
     let pai: String = env.get_string(&pai).map(Into::into).unwrap_or_default();
-    let texto = APP.get().map(|app| navegar(app, &pai)).unwrap_or_default();
+    let texto = motor_do_processo().map(|m| navegar(&m, &pai)).unwrap_or_default();
     env.new_string(texto).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 /// Ids tocáveis do Android Auto (`playlist:`, `album:`, `artista:`, `recentes:`).
-fn tocar_do_carro(app: &AppHandle, id: &str) -> Option<Result<(), String>> {
+fn tocar_do_carro(app: &Ctx, id: &str) -> Option<Result<(), String>> {
     let (tipo, valor) = id.split_once(':')?;
-    let fila = app.state::<crate::FilaState>();
     Some(match tipo {
-        "playlist" => crate::play_playlist(app.clone(), fila, valor.parse().ok()?, crate::playlists::Ordem::Personalizada, 0),
-        "album" => crate::play_album(app.clone(), fila, serde_json::from_str(valor).ok()?, 0),
-        "artista" => crate::play_artist(app.clone(), fila, serde_json::from_str(valor).ok()?),
+        "playlist" => crate::tocar_playlist(app, valor.parse().ok()?, crate::playlists::Ordem::Personalizada, 0),
+        "album" => crate::tocar_album(app, &serde_json::from_str(valor).ok()?, 0),
+        "artista" => crate::tocar_artista(app, serde_json::from_str::<Option<String>>(valor).ok()?.as_deref()),
         "recentes" => {
             let indice: usize = valor.parse().ok()?;
             let ids: Vec<i64> = {
-                let db = app.state::<crate::db::Db>();
-                let conn = db.0.lock().ok()?;
+                let conn = app.state::<crate::db::Db>().0.lock().ok()?;
                 crate::colecao::tocadas_recentes(&conn, RECENTES).ok()?.into_iter().map(|m| m.id).collect()
             };
-            crate::tocar_lista(app, &fila, ids, indice)
+            crate::tocar_lista(app, ids, indice)
         }
         _ => return None,
     })
@@ -438,31 +481,28 @@ pub extern "system" fn Java_com_skald_app_Midia_comando<'l>(
         Ok(s) => s.into(),
         Err(_) => return,
     };
-    let Some(app) = APP.get().cloned() else { return };
-    std::thread::spawn(move || comando(&app, &acao, valor.max(0) as u64));
+    // O motor pode não existir ainda (widget ou carro com o app fechado): liga aqui.
+    std::thread::spawn(move || {
+        if let Some(m) = motor_do_processo() {
+            comando(&m, &acao, valor.max(0) as u64);
+        }
+    });
 }
 
-fn comando(app: &AppHandle, acao: &str, valor: u64) {
+fn comando(app: &Ctx, acao: &str, valor: u64) {
     let player = app.state::<Player>();
-    let estado = app.state::<Mpris>().estado_atual();
+    let estado = MIDIA.get().map(|m| m.estado_atual()).unwrap_or(Estado::Parado);
     let resultado = match acao {
-        "alternar" => player.alternar_pausa(),
-        "tocar" if estado == Estado::Pausado => player.alternar_pausa(),
+        "alternar" => crate::alternar(app),
+        "tocar" if estado != Estado::Tocando => crate::alternar(app),
         "pausar" if estado == Estado::Tocando => player.alternar_pausa(),
         "proxima" => crate::avancar(app, false),
         "anterior" => crate::voltar(app),
         "buscar" => player.buscar(valor),
-        "playlist" => crate::play_playlist(
-            app.clone(),
-            app.state::<crate::FilaState>(),
-            valor as i64,
-            crate::playlists::Ordem::Personalizada,
-            0,
-        ),
+        "playlist" => crate::tocar_playlist(app, valor as i64, crate::playlists::Ordem::Personalizada, 0),
         outra => tocar_do_carro(app, outra).unwrap_or(Ok(())),
     };
     if let Err(e) = resultado {
-        use tauri::Emitter;
         let _ = app.emit("player-erro", e);
     }
 }

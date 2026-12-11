@@ -93,8 +93,12 @@ pub(crate) fn iniciar_motor(pastas: caminhos::Pastas) -> Result<Ctx, String> {
             .guardar(OrigemState(Arc::new(Mutex::new(None))))
             .guardar(RetomarState(Arc::new(Mutex::new(RetomarControle::default()))))
             .guardar(GaplessState(Arc::new(Mutex::new(None))))
-            .guardar(TemporizadorState(Arc::new(Mutex::new(temporizador::Temporizador::default()))));
+            .guardar(TemporizadorState(Arc::new(Mutex::new(temporizador::Temporizador::default()))))
+            .guardar(RetomadoState::default());
         let motor = motor::instalar(mt.pronto());
+        // Android: notificação de mídia e widget ouvem o motor (funcionam sem a tela).
+        #[cfg(target_os = "android")]
+        mpris::ligar(&motor);
         // Saída escolhida: procurada numa thread; se sumiu, fica a padrão do sistema.
         #[cfg(any(target_os = "linux", windows))]
         if let Some(chave) = saida_escolhida {
@@ -113,10 +117,46 @@ pub(crate) fn iniciar_motor(pastas: caminhos::Pastas) -> Result<Ctx, String> {
             if let Err(e) = retomar_reproducao(&h) {
                 eprintln!("retomar: {e}");
             }
+            h.state::<RetomadoState>().marcar();
         });
         retomar_temporizador(&motor);
         Ok(motor)
     })
+}
+
+/// Fim do "retomar" ao ligar o motor (última música já carregada, pausada). Um botão do
+/// widget ou do carro com o motor recém-ligado espera por isso antes de agir.
+#[derive(Default)]
+pub(crate) struct RetomadoState(Arc<(Mutex<bool>, std::sync::Condvar)>);
+
+impl RetomadoState {
+    fn marcar(&self) {
+        let (feito, cond) = &*self.0;
+        if let Ok(mut f) = feito.lock() {
+            *f = true;
+        }
+        cond.notify_all();
+    }
+
+    /// Espera o retomar terminar (no máximo `limite`).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn esperar(&self, limite: std::time::Duration) {
+        let (feito, cond) = &*self.0;
+        if let Ok(f) = feito.lock() {
+            let _ = cond.wait_timeout_while(f, limite, |f| !*f);
+        }
+    }
+}
+
+/// Tocar/pausar. Retomada sem o arquivo carregado (sumiu ao abrir): toca a atual da fila.
+pub(crate) fn alternar(app: &Ctx) -> Result<(), String> {
+    let player = app.state::<player::Player>();
+    if player.estado().id.is_none() {
+        if let Some(id) = app.state::<FilaState>().0.lock().map_err(erro_db)?.atual() {
+            return tocar_id(app, id);
+        }
+    }
+    player.alternar_pausa()
 }
 
 /// Cada aviso do player: histórico, retomar, eventos e o avanço no fim da faixa.
@@ -667,7 +707,7 @@ fn reconciliar_movidos(app: &AppHandle, resumo: &mut import::ImportResumo) -> Re
     resumo.adicionados = resumo.adicionados.saturating_sub(n);
     resumo.ausentes = resumo.ausentes.saturating_sub(n);
     let _ = app.emit(EVENTO_FILA, ());
-    let _ = app.emit(EVENTO_PLAYLISTS, ());
+    let _ = m(&app).emit(EVENTO_PLAYLISTS, ());
     let _ = app.emit(EVENTO_HISTORICO, ());
     Ok(())
 }
@@ -707,7 +747,7 @@ fn depois_de_remover(app: &AppHandle, ids: &[i64]) -> Result<(), String> {
     podcasts::sincronizar(&app.state::<db::Db>().0)?;
     audiolivros::sincronizar(&app.state::<db::Db>().0)?;
     let _ = app.emit(EVENTO_FILA, ());
-    let _ = app.emit(EVENTO_PLAYLISTS, ());
+    let _ = m(&app).emit(EVENTO_PLAYLISTS, ());
     let _ = app.emit(EVENTO_HISTORICO, ());
     Ok(())
 }
@@ -1288,7 +1328,7 @@ fn tocar_id(app: &Ctx, id: i64) -> Result<(), String> {
 
 /// Toca a próxima da fila, pulando arquivos ausentes. Sem próxima, para.
 /// `automatica`: a faixa terminou sozinha (aí "repetir faixa" vale).
-fn avancar(app: &Ctx, automatica: bool) -> Result<(), String> {
+pub(crate) fn avancar(app: &Ctx, automatica: bool) -> Result<(), String> {
     let fila = app.state::<FilaState>();
     let mut resultado = Ok(());
     let mut continuou = false;
@@ -1340,7 +1380,7 @@ fn alterar_playlists<T>(app: &AppHandle, f: impl FnOnce(&mut rusqlite::Connectio
         let mut conn = db.0.lock().map_err(erro_db)?;
         f(&mut conn)?
     };
-    let _ = app.emit(EVENTO_PLAYLISTS, ());
+    let _ = m(&app).emit(EVENTO_PLAYLISTS, ());
     Ok(resultado)
 }
 
@@ -1587,27 +1627,30 @@ fn playlist_move_item(app: AppHandle, item_id: i64, posicao: usize) -> Result<()
 
 /// Toca a música na posição `indice` da playlist (na ordem mostrada); a playlist vira o contexto da fila.
 #[tauri::command]
-fn play_playlist(app: AppHandle, fila: State<FilaState>, id: i64, ordem: playlists::Ordem, indice: usize) -> Result<(), String> {
+fn play_playlist(app: AppHandle, id: i64, ordem: playlists::Ordem, indice: usize) -> Result<(), String> {
+    tocar_playlist(&m(&app), id, ordem, indice)
+}
+
+pub(crate) fn tocar_playlist(app: &Ctx, id: i64, ordem: playlists::Ordem, indice: usize) -> Result<(), String> {
     let ids: Vec<i64> = {
-        let db = app.state::<db::Db>();
-        let conn = db.0.lock().map_err(erro_db)?;
+        let conn = app.state::<db::Db>().0.lock().map_err(erro_db)?;
         playlists::itens(&conn, id, ordem)?.into_iter().map(|i| i.media.id).collect()
     };
-    let musica = fila
+    let musica = app
+        .state::<FilaState>()
         .0
         .lock()
         .map_err(erro_db)?
         .tocar_do_contexto_em(ids, indice)
         .ok_or("A playlist está vazia.")?;
     {
-        let db = app.state::<db::Db>();
-        let conn = db.0.lock().map_err(erro_db)?;
+        let conn = app.state::<db::Db>().0.lock().map_err(erro_db)?;
         playlists::marcar_tocada(&conn, id)?;
     }
     let _ = app.emit(EVENTO_PLAYLISTS, ());
-    definir_origem(&m(&app), Some(Origem::Playlist(id, ordem)))?;
+    definir_origem(app, Some(Origem::Playlist(id, ordem)))?;
     let _ = app.emit(EVENTO_FILA, ());
-    tocar_id(&m(&app), musica)
+    tocar_id(app, musica)
 }
 
 #[derive(serde::Serialize)]
@@ -1670,26 +1713,32 @@ fn album_tracks(db: State<db::Db>, chave: colecao::ChaveAlbum) -> Result<Vec<col
 /// Toca o álbum a partir da faixa `indice` (o álbum vira o contexto da fila).
 #[tauri::command]
 fn play_album(app: AppHandle, chave: colecao::ChaveAlbum, indice: usize) -> Result<(), String> {
+    tocar_album(&m(&app), &chave, indice)
+}
+
+pub(crate) fn tocar_album(app: &Ctx, chave: &colecao::ChaveAlbum, indice: usize) -> Result<(), String> {
     let ids: Vec<i64> = {
-        let db = app.state::<db::Db>();
-        let conn = db.0.lock().map_err(erro_db)?;
-        colecao::faixas_do_album(&conn, &chave).map_err(|e| e.to_string())?.into_iter().map(|f| f.media.id).collect()
+        let conn = app.state::<db::Db>().0.lock().map_err(erro_db)?;
+        colecao::faixas_do_album(&conn, chave).map_err(|e| e.to_string())?.into_iter().map(|f| f.media.id).collect()
     };
-    tocar_lista(&m(&app), ids, indice)
+    tocar_lista(app, ids, indice)
 }
 
 /// Toca todas as músicas do artista (nulo: sem artista).
 #[tauri::command]
 fn play_artist(app: AppHandle, artista: Option<String>) -> Result<(), String> {
-    let ids = {
-        let db = app.state::<db::Db>();
-        let conn = db.0.lock().map_err(erro_db)?;
-        colecao::ids_do_artista(&conn, artista.as_deref()).map_err(|e| e.to_string())?
-    };
-    tocar_lista(&m(&app), ids, 0)
+    tocar_artista(&m(&app), artista.as_deref())
 }
 
-fn tocar_lista(app: &Ctx, ids: Vec<i64>, indice: usize) -> Result<(), String> {
+pub(crate) fn tocar_artista(app: &Ctx, artista: Option<&str>) -> Result<(), String> {
+    let ids = {
+        let conn = app.state::<db::Db>().0.lock().map_err(erro_db)?;
+        colecao::ids_do_artista(&conn, artista).map_err(|e| e.to_string())?
+    };
+    tocar_lista(app, ids, 0)
+}
+
+pub(crate) fn tocar_lista(app: &Ctx, ids: Vec<i64>, indice: usize) -> Result<(), String> {
     let musica = app.state::<FilaState>().0.lock().map_err(erro_db)?.tocar_do_contexto_em(ids, indice).ok_or("Nada para tocar.")?;
     definir_origem(app, None)?;
     let _ = app.emit(EVENTO_FILA, ());
@@ -1836,7 +1885,7 @@ fn previous_track(app: AppHandle) -> Result<(), String> {
 }
 
 /// Depois de 3 s volta ao início da faixa; antes disso, vai para a anterior.
-fn voltar(app: &Ctx) -> Result<(), String> {
+pub(crate) fn voltar(app: &Ctx) -> Result<(), String> {
     let fila = app.state::<FilaState>();
     let player = app.state::<player::Player>();
     if player.posicao_ms() > 3000 {
@@ -2167,14 +2216,8 @@ async fn get_track_details(app: AppHandle, id: i64) -> Result<Option<details::De
 }
 
 #[tauri::command]
-fn toggle_pause(app: AppHandle, player: State<player::Player>) -> Result<(), String> {
-    // Retomada sem o arquivo carregado (sumiu ao abrir): tenta tocar a atual da fila.
-    if player.estado().id.is_none() {
-        if let Some(id) = app.state::<FilaState>().0.lock().map_err(erro_db)?.atual() {
-            return tocar_id(&m(&app), id);
-        }
-    }
-    player.alternar_pausa()
+fn toggle_pause(app: AppHandle) -> Result<(), String> {
+    alternar(&m(&app))
 }
 
 /// Estado do player agora (a interface pede ao abrir; os avisos vêm depois).
@@ -2528,6 +2571,7 @@ async fn metadata_apply(
 struct MprisStatus(Mutex<Option<String>>);
 
 /// Tenta registrar o MPRIS; se falhar, tenta de novo a cada 15 s por até 10 minutos.
+#[cfg(desktop)]
 fn iniciar_mpris(app: AppHandle) {
     const TENTATIVAS: u32 = 40;
     std::thread::spawn(move || {
@@ -2866,7 +2910,7 @@ fn trocar_dados(app: &AppHandle, textos: Vec<String>) -> Result<(String, sincdad
 
 fn avisar_dados(app: &AppHandle, m: &sincdados::Mudancas) {
     if m.playlists > 0 {
-        let _ = app.emit(EVENTO_PLAYLISTS, ());
+        let _ = crate::m(app).emit(EVENTO_PLAYLISTS, ());
     }
     if m.escutas > 0 {
         let _ = app.emit(EVENTO_HISTORICO, ());
@@ -3156,6 +3200,26 @@ fn gstreamer_embutido() {
     }
 }
 
+/// Android: o Tauri do processo, para recriar a janela quando a tela abre de novo depois de
+/// tirada dos recentes (o motor e o Tauri continuam vivos; só a janela tinha sumido).
+#[cfg(target_os = "android")]
+static TELA: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// Chamado (numa thread) quando uma atividade nova abre: sem janela, cria a "main" da
+/// configuração; o tao a liga à atividade que ainda não tem janela.
+#[cfg(target_os = "android")]
+pub(crate) fn reabrir_tela() {
+    let Some(app) = TELA.get() else { return };
+    if !app.webview_windows().is_empty() {
+        return;
+    }
+    let Some(cfg) = app.config().app.windows.first().cloned() else { return };
+    match tauri::WebviewWindowBuilder::from_config(app, &cfg).and_then(|b| b.build()) {
+        Ok(_) => {}
+        Err(e) => eprintln!("Reabrir a tela: {e}"),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -3172,6 +3236,8 @@ pub fn run() {
                 musica: app.path().audio_dir().ok(),
             };
             let motor = iniciar_motor(pastas)?;
+            #[cfg(target_os = "android")]
+            let _ = TELA.set(app.handle().clone());
             // A tela usa os mesmos estados do motor (cópias do mesmo `Arc`).
             app.manage(motor.state::<db::Db>().clone());
             app.manage(motor.state::<player::Player>().clone());
@@ -3192,6 +3258,7 @@ pub fn run() {
                 if nome == "player-estado" {
                     if let Ok(estado) = serde_json::from_value::<player::EstadoPlayer>(valor.clone()) {
                         notificar_troca(&h, &estado);
+                        #[cfg(desktop)]
                         if let Some(mp) = h.try_state::<mpris::Mpris>() {
                             mp.atualizar(&h, &estado);
                         }
@@ -3219,7 +3286,12 @@ pub fn run() {
             }
             // Sem D-Bus o app segue sem MPRIS e tenta de novo (o barramento pode subir depois).
             app.manage(MprisStatus(Mutex::new(Some("Conectando…".into()))));
+            #[cfg(desktop)]
             iniciar_mpris(app.handle().clone());
+            #[cfg(target_os = "android")]
+            if let Ok(mut s) = app.state::<MprisStatus>().0.lock() {
+                *s = None;
+            }
             vigiar_pasta_dados(app.handle().clone());
             rganalise::iniciar(app.handle().clone());
             // Bandeja ligada: cria o ícone; iniciado com o sistema, abre só nela.
@@ -3423,6 +3495,15 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("falha ao iniciar o Skáld")
         .run(|app, evento| {
+            // Android: tirar o app dos recentes (ou "voltar" na raiz) destrói a única janela e o
+            // Tauri encerraria o processo. O motor segue (música, notificação, widget, carro);
+            // ao reabrir, `Midia.telaAberta` cria a janela de novo.
+            #[cfg(target_os = "android")]
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &evento {
+                salvar_retomar(&m(app), app.state::<player::Player>().posicao_ms());
+                api.prevent_exit();
+                return;
+            }
             // Ao fechar, grava o tempo ouvido da faixa em andamento.
             if let tauri::RunEvent::Exit = evento {
                 salvar_retomar(&m(app), app.state::<player::Player>().posicao_ms());

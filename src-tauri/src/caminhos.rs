@@ -28,6 +28,12 @@ pub fn definir(p: Pastas) {
     let _ = PASTAS.set(p);
 }
 
+/// As pastas já definidas (no Android, pelo Kotlin), para ligar o motor sem a tela.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn definidas() -> Option<Pastas> {
+    PASTAS.get().cloned()
+}
+
 fn pastas() -> Result<&'static Pastas, String> {
     PASTAS.get().ok_or_else(|| "As pastas do app ainda não foram definidas.".to_string())
 }

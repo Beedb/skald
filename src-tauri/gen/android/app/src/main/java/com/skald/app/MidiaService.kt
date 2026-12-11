@@ -53,6 +53,8 @@ class MidiaService : MediaBrowserServiceCompat() {
   override fun onCreate() {
     super.onCreate()
     instancia = this
+    // Carro, notificação ou fone num processo sem a tela: o Rust precisa estar carregado.
+    Motor.preparar(this)
     val gerente = getSystemService(NotificationManager::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       gerente.createNotificationChannel(
@@ -70,10 +72,9 @@ class MidiaService : MediaBrowserServiceCompat() {
         override fun onSkipToNext() = Midia.comando("proxima", 0)
         override fun onSkipToPrevious() = Midia.comando("anterior", 0)
         override fun onSeekTo(pos: Long) = Midia.comando("buscar", pos)
+        // Com o motor desligado, o Rust liga ele antes de tocar (Midia.comando).
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
-          if (mediaId == null) return
-          // App fechado: guarda a escolha e toca quando o Skáld abrir (motorPronto).
-          if (Midia.pronto) Midia.comando(mediaId, 0) else pendente = mediaId
+          if (mediaId != null) Midia.comando(mediaId, 0)
         }
       })
       setSessionActivity(abrirApp())
@@ -84,19 +85,14 @@ class MidiaService : MediaBrowserServiceCompat() {
 
   // ---------- Android Auto ----------
 
-  /** Item escolhido no carro com o app fechado. */
-  private var pendente: String? = null
-
-  /** Chamado uma vez quando o Rust termina de iniciar. */
+  /** Chamado uma vez quando o motor do Rust termina de iniciar. */
   fun motorPronto() {
     notifyChildrenChanged(RAIZ)
-    pendente?.let { Midia.comando(it, 0) }
-    pendente = null
   }
 
   override fun onGetRoot(cliente: String, uid: Int, dicas: Bundle?): BrowserRoot {
-    // O motor (Tauri) só sobe com a tela: o Android barra abrir a atividade em segundo plano
-    // e os plugins do Tauri esperam uma atividade ao iniciar. Ver CLAUDE.md (etapa 62).
+    // O motor sobe sem a tela (docs/motor-android.md): liga já, para a biblioteca aparecer.
+    if (!Midia.pronto) Midia.iniciarMotor()
     return BrowserRoot(RAIZ, Bundle().apply {
       putInt(ESTILO_PASTA, LISTA)
       putInt(ESTILO_TOCAVEL, LISTA)
@@ -104,22 +100,24 @@ class MidiaService : MediaBrowserServiceCompat() {
   }
 
   override fun onLoadChildren(pai: String, resultado: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
-    if (!Midia.pronto) {
-      // App fechado: um item avisa (motorPronto recarrega a raiz quando ele abrir).
-      val aviso = MediaDescriptionCompat.Builder()
-        .setMediaId("abrir")
-        .setTitle("Abra o Skáld no celular")
-        .setSubtitle("A biblioteca aparece aqui depois disso")
-        .build()
-      resultado.sendResult(
-        if (pai == RAIZ) mutableListOf(MediaBrowserCompat.MediaItem(aviso, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE))
-        else mutableListOf()
-      )
-      return
-    }
     // Ler o banco e gerar miniaturas pode demorar: fora da thread principal.
     resultado.detach()
     Thread {
+      // Motor ainda subindo (carro conectou com o app fechado): espera até 20 s.
+      val limite = SystemClock.elapsedRealtime() + 20_000
+      while (!Midia.pronto && SystemClock.elapsedRealtime() < limite) Thread.sleep(100)
+      if (!Midia.pronto) {
+        val aviso = MediaDescriptionCompat.Builder()
+          .setMediaId("abrir")
+          .setTitle("O Skáld não iniciou")
+          .setSubtitle("Abra o app no celular")
+          .build()
+        resultado.sendResult(
+          if (pai == RAIZ) mutableListOf(MediaBrowserCompat.MediaItem(aviso, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE))
+          else mutableListOf()
+        )
+        return@Thread
+      }
       val itens = runCatching { Midia.navegar(pai) }.getOrDefault("")
         .lineSequence().filter { it.isNotEmpty() }.mapNotNull { item(it) }.toMutableList()
       resultado.sendResult(itens)
