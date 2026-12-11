@@ -71,6 +71,7 @@ impl Motor {
         id
     }
 
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn cancelar(&self, id: u64) {
         if let Ok(mut l) = self.ouvintes.write() {
             l.retain(|(i, _)| *i != id);

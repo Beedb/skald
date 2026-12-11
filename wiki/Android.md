@@ -17,7 +17,7 @@ Tudo o que o Skáld faz no computador funciona no celular, e mais algumas coisas
    - **1 linha** (2×1 a 5×1): só o player: capa, título, artista e anterior/tocar/próxima;
    - **2 linhas** (2×2 a 5×2): o player em cima e as **capas das playlists** que você tocou por último. Toque numa capa para tocar a playlist.
 
-Se o Skáld estiver fechado, tocar no widget abre o app.
+Os botões funcionam mesmo com o Skáld fechado: ele toca a última música do ponto em que parou, sem abrir a tela. (Logo depois de **Forçar parada** nas configurações do Android, o primeiro toque só redesenha o widget; o segundo já toca.)
 
 ## Android Auto
 
@@ -29,7 +29,9 @@ Como o Skáld não vem da Play Store, o Android Auto só mostra apps de fora com
 2. Toque várias vezes em **Versão** até liberar o **modo de desenvolvedor**.
 3. No menu ⋮ → **Configurações do desenvolvedor**, ligue **Fontes desconhecidas**.
 
-Abra o Skáld no celular antes de usar no carro. Se escolher algo no carro com o app fechado, ele toca assim que o Skáld abrir.
+Não é preciso abrir o Skáld no celular: a biblioteca aparece no carro e toca direto, mesmo com o app fechado.
+
+Tirar o Skáld da lista de apps recentes não para a música; para parar, pause.
 
 ## Pastas e permissões
 

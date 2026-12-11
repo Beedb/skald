@@ -35,6 +35,13 @@ object Midia {
 
   @JvmStatic external fun iniciarNativo(dados: String, cache: String, musica: String)
 
+  /** Liga o motor do Rust (banco, player, fila) sem a tela; volta na hora. Quando ele fica
+   *  pronto, a primeira lista de playlists chega (`playlists` → `pronto`). */
+  @JvmStatic external fun iniciarMotor()
+
+  /** A tela abriu de novo num processo que já tinha o Tauri: o Rust recria a janela. */
+  @JvmStatic external fun telaAberta()
+
   /** O Rust terminou de iniciar (banco, player, fila): a primeira lista de playlists chegou. */
   @Volatile var pronto = false
     private set

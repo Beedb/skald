@@ -81,6 +81,8 @@ class MainActivity : TauriActivity() {
     // GStreamer, Rust e pastas (talvez já feito pelo Android Auto, sem tela).
     Motor.preparar(this)
     super.onCreate(savedInstanceState)
+    // Reaberta depois de tirada dos recentes (motor e Tauri vivos): a janela volta.
+    Midia.telaAberta()
   }
 
   override fun onResume() {

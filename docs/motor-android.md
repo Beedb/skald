@@ -145,6 +145,13 @@ Plano original:
 
 ### 3. `Motor` + `iniciar` idempotente
 
+**Feita (2026-12-11), com uma diferença do plano:** os estados não viraram campos; o `Motor`
+é um mapa de tipos com `state::<T>()`/`try_state` (como o do Tauri) e `motor::Montagem`.
+`FilaState`, `Db`, `Player` etc. seguem existindo, agora `Clone` com `Arc` por dentro, e o
+`setup` faz `app.manage(motor.state::<T>().clone())`: os comandos não mudaram. Tudo sobe em
+`iniciar_motor(pastas)` (`lib.rs`), via `motor::ligar_uma_vez` (serializado; quem chega
+depois recebe o mesmo motor); o callback do player usa `motor::obter()`.
+
 - Criar `src/motor/mod.rs` com a estrutura e mover para `motor::iniciar` tudo o que o
   `setup` faz e que não é janela:
   - abrir o banco e definir as pastas de capas e letras;
@@ -165,6 +172,12 @@ Plano original:
 
 ### 4. Eventos
 
+**Feita (2026-12-11), mais simples que o plano:** sem `Evento` tipado. `motor.emit(nome,
+conteúdo)` com os mesmos nomes de hoje, `motor.ouvir(Fn(&str, &Value))` e `cancelar(id)`.
+No `setup` um ouvinte repassa todo evento do motor à tela (`h.emit`) e, com
+`player-estado`, chama `notificar_troca` e o MPRIS. Os eventos da reprodução e
+`playlists-mudou` saem pelo motor; os demais seguem por `app.emit` (só a tela os usa).
+
 - `Evento` + `Avisos`, e trocar os ~70 `app.emit(...)` por `motor.avisar(Evento::...)`.
 - No `setup`, um ouvinte do Tauri traduz cada `Evento` para o nome e o conteúdo de hoje
   (tabela única em `lib.rs`).
@@ -172,6 +185,11 @@ Plano original:
   sincronização e download de podcast continuam atualizando sozinhos.
 
 ### 5. Reprodução só com `&Motor`
+
+**Feita (2026-12-11):** a cadeia recebe `&Ctx` (`type Ctx = Arc<Motor>`) e continua em
+`lib.rs` (não houve divisão em `reproducao.rs`/`sessao.rs`). Versões do motor:
+`tocar_playlist`, `tocar_album`, `tocar_artista`, `tocar_lista`, `alternar`, `avancar`,
+`voltar`. Teste `motor::toca_sozinho`.
 
 - A cadeia que o callback do player e os botões usam passa de `&AppHandle` para `&Motor`.
   Inclui todas as funções de `reproducao.rs`, `sessao.rs` e `temporizador.rs` acima, mais
@@ -183,6 +201,11 @@ Plano original:
   o motor.
 
 ### 6. Módulos que ainda pedem `AppHandle`
+
+**Feita no Android (2026-12-11):** `midia_android.rs` sem `AppHandle`; `ligar(&motor)`
+(chamado por `iniciar_motor`) registra a notificação e o widget como ouvintes do motor;
+`comando`, `navegar` e `tocar_do_carro` usam o motor. No desktop o MPRIS, o `Vigia` e o
+`rganalise` continuam no `setup` (só existem com a janela; não atrapalham).
 
 - `midia_android.rs`:
   - o `static APP: OnceLock<AppHandle>` sai, e `Midia.comando`, `Midia.navegar` e
@@ -198,6 +221,12 @@ Plano original:
   ReplayGain. No Android, com o app aberto: notificação, widget e Android Auto como hoje.
 
 ### 7. Android: ligar o motor pelo serviço
+
+**Feita (2026-12-11):** JNI `Midia.iniciarMotor()`; `comando` e `navegar` ligam o motor se
+ele não existe (`motor_do_processo`, com as pastas de `caminhos::definidas()`) e esperam o
+"retomar" (`RetomadoState`, até 8 s). `MidiaService.onCreate` chama `Motor.preparar`;
+`onGetRoot` liga o motor e `onLoadChildren` espera até 20 s por `Midia.pronto` (sem o item
+"Abra o Skáld"); o `pendente` saiu. O widget carrega o Rust e manda o comando, sem abrir a tela.
 
 - Novo JNI `Midia.iniciarMotor()`:
   - chama `Motor.preparar(ctx)` (já existe);
@@ -224,6 +253,19 @@ Plano original:
   "retomar" leva para o mesmo ponto.
 
 ### 8. Testes no Android (S24+ e DHU)
+
+**Feita (2026-12-11, S24+ com Android 14+ e DHU 2.1), todos passaram:** 1 widget com o
+processo morto toca sem abrir tela; 2 DHU com o app fechado mostra a biblioteca e toca a
+playlist (próxima pelo carro também); 3 abrir a tela tocando mostra música, posição e fila
+(mesmo processo; tela e teclas de mídia controlam o mesmo player); 4 tirar dos recentes
+tocando: continua, e reabrir recria a janela (`prevent_exit` no `ExitRequested` +
+`Midia.telaAberta` → `reabrir_tela`); 5 pausado, processo derrubado (`am crash`), play no
+widget retoma do ponto exato; 6 histórico e "Playlists tocadas recentemente" certos depois;
+7 foco de áudio pausa o Skáld quando outro app toca. Pegadinhas: `am force-stop` deixa o app
+"parado" e o Android não entrega nem o toque do widget (é do sistema); o widget não é
+exportado, então só dá para testar tocando na tela (`input tap`); `am kill` não mata com o
+serviço em primeiro plano; comandos do DHU pela entrada padrão (`tap x y`,
+`screenshot arquivo.png`) com um FIFO no lugar do `tail -f /dev/null`.
 
 1. "Forçar parada" no app → botão tocar do widget: toca, notificação aparece, nenhuma tela
    abre.

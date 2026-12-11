@@ -183,14 +183,9 @@ class WidgetPlayer : AppWidgetProvider() {
   override fun onReceive(ctx: Context, intent: Intent) {
     if (intent.action != ACAO) return super.onReceive(ctx, intent)
     val nome = intent.getStringExtra(EXTRA) ?: return
-    if (Midia.pronto) {
-      // O Rust está carregado (app aberto ou tocando em segundo plano).
-      Midia.comando(nome, intent.getLongExtra(EXTRA_VALOR, 0))
-    } else {
-      // Processo novo, sem o Rust: abre o app (ele volta com a última música, pausada).
-      ctx.startActivity(
-        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      )
-    }
+    // Sem o Rust carregado (processo novo), carrega aqui; o motor liga dentro de
+    // Midia.comando e toca sem abrir a tela (docs/motor-android.md).
+    Motor.preparar(ctx)
+    Midia.comando(nome, intent.getLongExtra(EXTRA_VALOR, 0))
   }
 }
