@@ -4,7 +4,8 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 
 /// Conexão SQLite compartilhada pelo app.
-pub struct Db(pub Mutex<Connection>);
+#[derive(Clone)]
+pub struct Db(pub std::sync::Arc<Mutex<Connection>>);
 
 /// Migrações em ordem. O índice + 1 é a versão gravada em `PRAGMA user_version`.
 /// Nunca editar uma migração já publicada; sempre acrescentar uma nova.
