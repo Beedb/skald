@@ -3938,3 +3938,119 @@ button.perigo {
 .sugerir-categorias .chips {
   flex-basis: 100%;
 }
+
+/* Descobrir (Internet Archive) */
+.busca-descobrir {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.busca-descobrir button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.contagem-descobrir {
+  margin: 0 0 6px;
+  color: var(--fraco);
+  font-size: 0.85rem;
+}
+.lista-descobrir {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lista-descobrir button {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: none;
+  border-bottom: 1px solid var(--linha);
+  border-radius: var(--raio-p);
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+.lista-descobrir button:hover {
+  background: var(--card-2);
+}
+.capa-descobrir {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--raio-p);
+  background: var(--card-2);
+  color: var(--fraco);
+}
+.capa-descobrir.grande {
+  width: 12rem;
+  height: 12rem;
+  box-shadow: var(--sombra);
+}
+.cabecalho-colecao > div.capa-descobrir.grande {
+  flex: none;
+}
+.descobrir .acoes-album {
+  align-items: center;
+}
+.descobrir .acoes-album button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.capa-descobrir img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chip-licenca {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--fraco);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.chip-licenca.livre {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+.chip-licenca.sem {
+  border-style: dashed;
+}
+.mais-descobrir {
+  display: block;
+  margin: 12px auto;
+}
+.descobrir .descricao-programa {
+  cursor: pointer;
+}
+.descobrir .descricao-programa.aberta {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.descobrir .numero-faixa {
+  color: var(--fraco);
+  font-weight: 400;
+}
+@media (max-width: 720px) {
+  .busca-descobrir .assinar-linha {
+    flex-wrap: wrap;
+  }
+  .busca-descobrir .assinar-linha input {
+    flex-basis: 100%;
+  }
+  .capa-descobrir.grande {
+    width: 8rem;
+    height: 8rem;
+  }
+}

@@ -55,7 +55,8 @@ impl Licenca {
         let u = url.to_ascii_lowercase();
         let caminho = u.split("creativecommons.org/").nth(1).map(|c| c.trim_end_matches('/').to_string());
         let (tipo, nome, comercial, derivadas) = match caminho.as_deref() {
-            Some(c) if c.starts_with("publicdomain/") => {
+            // "licenses/publicdomain" é o endereço antigo da dedicação ao domínio público.
+            Some(c) if c.starts_with("publicdomain/") || c.starts_with("licenses/publicdomain") => {
                 let nome = if c.starts_with("publicdomain/zero") { "Domínio público (CC0)" } else { "Domínio público" };
                 (TipoLicenca::DominioPublico, nome.to_string(), Some(true), Some(true))
             }
@@ -472,6 +473,7 @@ mod testes {
         assert_eq!((l.nome.as_str(), l.comercial, l.derivadas), ("CC BY-SA 4.0", Some(true), Some(true)));
         assert_eq!(Licenca::de_url(Some("https://creativecommons.org/publicdomain/mark/1.0/")).tipo, TipoLicenca::DominioPublico);
         assert_eq!(Licenca::de_url(Some("http://creativecommons.org/publicdomain/zero/1.0/")).nome, "Domínio público (CC0)");
+        assert_eq!(Licenca::de_url(Some("http://creativecommons.org/licenses/publicdomain/")).nome, "Domínio público");
         assert_eq!(Licenca::de_url(Some("https://example.com/licenca")).tipo, TipoLicenca::Outra);
         assert_eq!(Licenca::de_url(None).tipo, TipoLicenca::NaoInformada);
         assert_eq!(Licenca::de_url(Some("  ")).nome, "Licença não informada");
