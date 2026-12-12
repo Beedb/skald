@@ -1,3 +1,4 @@
+mod acervo;
 mod acustico;
 mod apelidos;
 mod audiolivros;
@@ -2155,6 +2156,20 @@ async fn lyrics_lookup(app: AppHandle, id: i64) -> Result<Option<buscaletras::En
     .map_err(|e| e.to_string())?
 }
 
+/// Busca itens de áudio no Internet Archive (só quando a pessoa pede).
+#[tauri::command]
+async fn discover_search(texto: String, licenca: acervo::FiltroLicenca, pagina: u32) -> Result<acervo::Pagina, String> {
+    tauri::async_runtime::spawn_blocking(move || acervo::buscar(&texto, licenca, pagina))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Detalhes e faixas tocáveis de um item do Internet Archive.
+#[tauri::command]
+async fn discover_item(id: String) -> Result<acervo::Item, String> {
+    tauri::async_runtime::spawn_blocking(move || acervo::item(&id)).await.map_err(|e| e.to_string())?
+}
+
 /// Músicas presentes, com título e artista, sem letra em lugar nenhum (lê as tags; fora da thread principal).
 #[tauri::command]
 async fn lyrics_missing(app: AppHandle) -> Result<Vec<library::MediaRow>, String> {
@@ -3362,6 +3377,8 @@ pub fn run() {
             get_track_details,
             get_lyrics,
             lyrics_lookup,
+            discover_search,
+            discover_item,
             lyrics_save,
             lyrics_missing,
             playlists_list,

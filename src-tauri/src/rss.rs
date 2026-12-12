@@ -42,7 +42,7 @@ fn filho<'a, 'i>(n: roxmltree::Node<'a, 'i>, nome: &str, ns: Option<&str>) -> Op
 }
 
 /// Tira marcação HTML simples das descrições (muitos feeds mandam HTML).
-fn sem_html(s: &str) -> String {
+pub(crate) fn sem_html(s: &str) -> String {
     let mut saida = String::with_capacity(s.len());
     let mut dentro = false;
     for c in s.chars() {
