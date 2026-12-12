@@ -2235,6 +2235,12 @@ fn toggle_pause(app: AppHandle) -> Result<(), String> {
     alternar(&m(&app))
 }
 
+/// Só pausa (se estiver tocando): usado pela prévia do Descobrir, que toca fora do player.
+#[tauri::command]
+fn player_pause(player: State<player::Player>) -> Result<(), String> {
+    player.pausar()
+}
+
 /// Estado do player agora (a interface pede ao abrir; os avisos vêm depois).
 #[tauri::command]
 fn player_state(player: State<player::Player>) -> player::EstadoPlayer {
@@ -3379,6 +3385,7 @@ pub fn run() {
             lyrics_lookup,
             discover_search,
             discover_item,
+            player_pause,
             lyrics_save,
             lyrics_missing,
             playlists_list,

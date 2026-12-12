@@ -8,6 +8,7 @@ import {
   BookOpen,
   ChartColumn,
   ChevronDown,
+  Compass,
   Disc3,
   FileInput,
   Folder,
@@ -72,6 +73,7 @@ export type Vista =
   | { tipo: "podcasts" }
   | { tipo: "programa"; id: number }
   | { tipo: "audiolivros" }
+  | { tipo: "descobrir" }
   | { tipo: "livro"; id: number };
 
 type Props = {
@@ -387,6 +389,7 @@ export default function Lateral({ vista, playlists, onVista, onErro, onAviso, r,
         {item(vista.tipo === "categorias" || vista.tipo === "categoria", <Tags size={tam} />, "Categorias", () =>
           onVista({ tipo: "categorias" }),
         )}
+        {item(vista.tipo === "descobrir", <Compass size={tam} />, "Descobrir", () => onVista({ tipo: "descobrir" }))}
         {item(vista.tipo === "historico", <History size={tam} />, "Histórico", () => onVista({ tipo: "historico" }))}
         {item(vista.tipo === "estatisticas", <ChartColumn size={tam} />, "Estatísticas", () =>
           onVista({ tipo: "estatisticas" }),

@@ -296,13 +296,13 @@ Decisões (2026-11-28):
 
 Etapas (marcar `[x]` por plataforma depois de testar):
 - 72. Backend: buscar no Internet Archive e ler os arquivos de um item (só os formatos aceitos), com licença. **Feita**: `acervo.rs` (`advancedsearch.php` com `mediatype:(audio OR etree)`, sem `podcasts_mirror`/`deemphasize`, 50 por página, texto escapado para Lucene; `/metadata/<id>`; download em `archive.org/download/<id>/<arquivo>`; 429/503 esperam 5, 10 e 20 s). `Licenca::de_url` (domínio público, CC com nome "CC BY-NC 4.0" e uso comercial/derivadas, outra, não informada). Decisão (2026-12-12): item sem licença **aparece sempre**, com a etiqueta "Licença não informada"; filtro `todas`/`livres`/`dominio_publico`. Faixas = arquivo original + derivadas agrupados pela raiz (`original`), só extensões tocáveis, sem `private`; `ouvir` = mais leve com perdas, `baixar` = original tocável, senão FLAC, senão o maior. Item `access-restricted-item` (ex.: shows de mesa do Grateful Dead) é **só para ouvir**: originais dão 401, `baixar = None`. Comandos `discover_search(texto, licenca, pagina)` e `discover_item(id)`. Ensaio: `cargo test ensaio_acervo -- --ignored --nocapture`.
-- 73. Tela "Descobrir": busca, filtro de licença, lista das faixas e ouvir antes.
+- 73. Tela "Descobrir": busca, filtro de licença, lista das faixas e ouvir antes. **Feita**: `src/Descobrir.tsx` (vista `descobrir`, item com bússola na lateral): busca + filtro (Todas/Só livres/Só domínio público; mudar o filtro refaz a busca), "Carregar mais" (50 por vez), capa por `archive.org/services/img/<id>`, `ChipLicenca` (livre com acento, não informada tracejada, dica sobre uso comercial/derivadas); a busca e o item aberto ficam em memória ao trocar de tela. `ItemView`: capa, licença, "Ver a licença" (só creativecommons.org), "Página no Archive" (`openUrl`; `capabilities/default.json` aceita `archive.org/details/*` e `creativecommons.org/*`; `http:` vira `https:`), avisos de licença não informada e de item só para ouvir, descrição que abre ao clicar, faixas com formatos e tamanho do arquivo a baixar. Prévia: um `<audio>` fora do player (não entra em fila, histórico nem estatísticas), "Carregando…" até tocar, barra com a duração da faixa se o áudio não informar; ao ouvir chama `player_pause` (comando novo: só pausa) e para sozinha quando o player volta a tocar (`player-estado`).
 - 74. Baixar faixa ou item inteiro, com progresso e cancelar; importar com tags, capa e licença (onde guardar a licença: decidir na etapa; mudar o banco só com migração nova). Sem sobrescrever metadados do arquivo em silêncio. Wiki.
 
 | Etapa | Linux | Android | Windows |
 |---|---|---|---|
 | 72 | [x] | [ ] | [ ] |
-| 73 | [ ] | [ ] | [ ] |
+| 73 | [x] | [ ] | [ ] |
 | 74 | [ ] | [ ] | [ ] |
 
 ## Estado atual

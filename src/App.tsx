@@ -16,6 +16,7 @@ import Duplicados from "./Duplicados";
 import { Albuns, AlbumView, Artistas, ArtistaView } from "./Colecao";
 import Inicio from "./Inicio";
 import Podcasts, { ProgramaView } from "./Podcasts";
+import Descobrir from "./Descobrir";
 import Audiolivros, { LivroView } from "./Audiolivros";
 import { esquecerMiniatura, miniatura } from "./Capa";
 import Informacoes from "./Informacoes";
@@ -530,6 +531,11 @@ function App() {
           {vista.tipo === "podcasts" && (
             <div className="area">
               <Podcasts versao={versaoPodcasts} onAbrir={(id) => setVista({ tipo: "programa", id })} onErro={setErro} />
+            </div>
+          )}
+          {vista.tipo === "descobrir" && (
+            <div className="area">
+              <Descobrir onErro={setErro} />
             </div>
           )}
           {vista.tipo === "audiolivros" && (

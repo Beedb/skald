@@ -14,7 +14,9 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         { "url": "https://buttondown.com/skald*" },
-        { "url": "https://github.com/Beedb/skald*" }
+        { "url": "https://github.com/Beedb/skald*" },
+        { "url": "https://archive.org/details/*" },
+        { "url": "https://creativecommons.org/*" }
       ]
     }
   ]
