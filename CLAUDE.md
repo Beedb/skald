@@ -295,13 +295,13 @@ Decisões (2026-11-28):
 - Destino: `<Música>/Skáld/Downloads/<Artista>/` (pasta monitorada, categoria Música). Nunca sobrescrever nem apagar; reaproveitar o download dos podcasts (`rss::baixar`: `.parte`, cancelável) e a `TarefaLonga` no Android.
 
 Etapas (marcar `[x]` por plataforma depois de testar):
-- 72. Backend: buscar no Internet Archive e ler os arquivos de um item (só os formatos aceitos), com licença.
+- 72. Backend: buscar no Internet Archive e ler os arquivos de um item (só os formatos aceitos), com licença. **Feita**: `acervo.rs` (`advancedsearch.php` com `mediatype:(audio OR etree)`, sem `podcasts_mirror`/`deemphasize`, 50 por página, texto escapado para Lucene; `/metadata/<id>`; download em `archive.org/download/<id>/<arquivo>`; 429/503 esperam 5, 10 e 20 s). `Licenca::de_url` (domínio público, CC com nome "CC BY-NC 4.0" e uso comercial/derivadas, outra, não informada). Decisão (2026-12-12): item sem licença **aparece sempre**, com a etiqueta "Licença não informada"; filtro `todas`/`livres`/`dominio_publico`. Faixas = arquivo original + derivadas agrupados pela raiz (`original`), só extensões tocáveis, sem `private`; `ouvir` = mais leve com perdas, `baixar` = original tocável, senão FLAC, senão o maior. Item `access-restricted-item` (ex.: shows de mesa do Grateful Dead) é **só para ouvir**: originais dão 401, `baixar = None`. Comandos `discover_search(texto, licenca, pagina)` e `discover_item(id)`. Ensaio: `cargo test ensaio_acervo -- --ignored --nocapture`.
 - 73. Tela "Descobrir": busca, filtro de licença, lista das faixas e ouvir antes.
 - 74. Baixar faixa ou item inteiro, com progresso e cancelar; importar com tags, capa e licença (onde guardar a licença: decidir na etapa; mudar o banco só com migração nova). Sem sobrescrever metadados do arquivo em silêncio. Wiki.
 
 | Etapa | Linux | Android | Windows |
 |---|---|---|---|
-| 72 | [ ] | [ ] | [ ] |
+| 72 | [x] | [ ] | [ ] |
 | 73 | [ ] | [ ] | [ ] |
 | 74 | [ ] | [ ] | [ ] |
 
