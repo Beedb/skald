@@ -4038,6 +4038,14 @@ button.perigo {
   -webkit-line-clamp: unset;
   overflow: visible;
 }
+.baixada-descobrir {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--acento);
+}
 .descobrir .numero-faixa {
   color: var(--fraco);
   font-weight: 400;

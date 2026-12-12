@@ -196,6 +196,18 @@ const MIGRATIONS: &[&str] = &[
         removida_em INTEGER NOT NULL,
         PRIMARY KEY (hash, nome)
     );",
+    // v22: de onde veio a música baixada pelo Skáld (Descobrir, Internet Archive) e a licença.
+    "CREATE TABLE media_origem (
+        media_id     INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+        fonte        TEXT    NOT NULL,
+        item         TEXT    NOT NULL,
+        arquivo      TEXT    NOT NULL,
+        pagina_url   TEXT,
+        licenca_nome TEXT    NOT NULL,
+        licenca_url  TEXT,
+        baixado_em   INTEGER NOT NULL
+    );
+    CREATE INDEX media_origem_item ON media_origem(item, arquivo);",
 ];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {

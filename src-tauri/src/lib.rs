@@ -2170,6 +2170,178 @@ async fn discover_item(id: String) -> Result<acervo::Item, String> {
     tauri::async_runtime::spawn_blocking(move || acervo::item(&id)).await.map_err(|e| e.to_string())?
 }
 
+/// Itens do Descobrir cujo download a pessoa pediu para parar.
+struct DescobrirState(Mutex<std::collections::HashSet<String>>);
+
+#[derive(Serialize, Clone)]
+struct ProgressoDescobrir {
+    item: String,
+    arquivo: String,
+    /// Posição deste arquivo no pedido (começa em 0) e quantos foram pedidos.
+    indice: usize,
+    quantos: usize,
+    feito: u64,
+    total: Option<u64>,
+}
+
+#[derive(Serialize, Default)]
+struct ResumoDescobrir {
+    baixados: u32,
+    /// Já estavam na biblioteca (baixados antes): não baixa de novo.
+    ja_tinha: u32,
+    falhas: Vec<String>,
+    cancelado: bool,
+}
+
+/// Reduz uma imagem a no máximo 600 px, em JPEG.
+fn jpeg_600(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let mini = img.thumbnail(600, 600).to_rgb8();
+    let mut saida = std::io::Cursor::new(Vec::new());
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut saida, 85)
+        .encode_image(&mini)
+        .map_err(|e| e.to_string())?;
+    Ok(saida.into_inner())
+}
+
+/// Baixa arquivos de um item do Internet Archive para `<Música>/Skáld/Downloads/<Artista>/<Item>/`
+/// (pasta monitorada, categoria Música), importa, completa no banco o que faltar nas tags
+/// (nunca no arquivo), guarda a origem e a licença e, se o arquivo não tiver capa, a do item
+/// (só no Skáld). Progresso pelo evento `descobrir-download`.
+#[tauri::command]
+async fn discover_download(app: AppHandle, id: String, arquivos: Vec<String>) -> Result<ResumoDescobrir, String> {
+    tauri::async_runtime::spawn_blocking(move || baixar_do_acervo(&app, &id, &arquivos))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn baixar_do_acervo(app: &AppHandle, id: &str, arquivos: &[String]) -> Result<ResumoDescobrir, String> {
+    let item = acervo::item(id)?;
+    if item.restrito {
+        return Err("Quem publicou este item não permite baixar.".into());
+    }
+    let mut escolhidos = Vec::new();
+    for nome in arquivos {
+        let achado = item
+            .faixas
+            .iter()
+            .find_map(|f| f.arquivos.iter().find(|a| &a.nome == nome).map(|a| (f, a)))
+            .ok_or_else(|| format!("Arquivo não encontrado no item: {nome}"))?;
+        escolhidos.push(achado);
+    }
+    let ja = {
+        let db = app.state::<db::Db>();
+        let conn = db.0.lock().map_err(erro_db)?;
+        acervo::baixados(&conn, id).map_err(|e| e.to_string())?
+    };
+    let raiz = caminhos::musica()?.join("Skáld").join("Downloads");
+    std::fs::create_dir_all(&raiz).map_err(|e| e.to_string())?;
+    {
+        let db = app.state::<db::Db>();
+        let conn = db.0.lock().map_err(erro_db)?;
+        watch::adicionar(&conn, &raiz.to_string_lossy()).map_err(|e| e.to_string())?;
+    }
+    app.state::<watch::Vigia>().vigiar(&raiz);
+    let pasta = acervo::pasta_destino(&raiz, &item);
+    app.state::<DescobrirState>().0.lock().map_err(erro_db)?.remove(id);
+    let cancelado = || app.state::<DescobrirState>().0.lock().is_ok_and(|c| c.contains(id));
+    let _acordado = TarefaLonga::nova(&format!("Baixando {}", item.titulo));
+    let mut capa: Option<Option<Vec<u8>>> = None;
+    let mut resumo = ResumoDescobrir::default();
+    let mut importados = import::ImportResumo::default();
+    let quantos = escolhidos.len();
+    for (indice, (faixa, arquivo)) in escolhidos.into_iter().enumerate() {
+        if ja.contains(&arquivo.nome) {
+            resumo.ja_tinha += 1;
+            continue;
+        }
+        if cancelado() {
+            resumo.cancelado = true;
+            break;
+        }
+        let destino = acervo::destino_livre(&pasta, &arquivo.nome);
+        let mut ultimo = std::time::Instant::now();
+        let baixado = rss::baixar(&arquivo.url, &destino, |feito, total| {
+            if ultimo.elapsed() >= std::time::Duration::from_millis(300) {
+                ultimo = std::time::Instant::now();
+                let _ = app.emit(
+                    "descobrir-download",
+                    &ProgressoDescobrir { item: id.to_string(), arquivo: arquivo.nome.clone(), indice, quantos, feito, total },
+                );
+                if let Some(t) = total {
+                    TarefaLonga::texto(&format!("Baixando {} ({}/{quantos}): {}%", faixa.titulo, indice + 1, feito * 100 / t.max(1)));
+                }
+            }
+            !cancelado()
+        });
+        let caminho = match baixado {
+            Ok(c) => c,
+            Err(_) if cancelado() => {
+                resumo.cancelado = true;
+                break;
+            }
+            Err(e) => {
+                resumo.falhas.push(format!("{}: {e}", faixa.titulo));
+                continue;
+            }
+        };
+        {
+            let db = app.state::<db::Db>();
+            let conn = db.0.lock().map_err(erro_db)?;
+            import::readmitir(&conn, std::slice::from_ref(&caminho)).map_err(|e| e.to_string())?;
+        }
+        let r = import::importar_arquivos(&app.state::<db::Db>().0, std::slice::from_ref(&caminho))?;
+        importados.encontrados += r.encontrados;
+        importados.adicionados += r.adicionados;
+        importados.existentes += r.existentes;
+        importados.falhas.extend(r.falhas);
+        let media = {
+            let db = app.state::<db::Db>();
+            let mut conn = db.0.lock().map_err(erro_db)?;
+            let media: Option<i64> = conn
+                .query_row("SELECT id FROM media WHERE path = ?1", [caminho.to_string_lossy()], |r| r.get(0))
+                .ok();
+            if let Some(m) = media {
+                acervo::completar(&conn, m, faixa, &item).map_err(|e| e.to_string())?;
+                acervo::registrar(&conn, m, &item, &arquivo.nome, unix_agora()).map_err(|e| e.to_string())?;
+                search::preencher_pendentes(&mut conn).map_err(|e| e.to_string())?;
+            }
+            media
+        };
+        let Some(media) = media else {
+            resumo.falhas.push(format!("{}: o arquivo baixado não pôde ser lido como áudio.", faixa.titulo));
+            continue;
+        };
+        // Capa do item só se o arquivo não tiver a sua (guardada no Skáld, o arquivo fica intacto).
+        // Só imagem enviada por quem publicou: a miniatura do Archive, sem ela, é a onda do som.
+        if let Some(url) = item.capa_arquivo_url.as_deref()
+            && details::capa_bruta(&caminho).is_none()
+            && details::capa_salva(media).is_none()
+        {
+            let bytes = capa.get_or_insert_with(|| rss::baixar_imagem(url).ok().and_then(|b| jpeg_600(&b).ok()));
+            if let Some(b) = bytes {
+                let _ = details::salvar_capa(media, b);
+            }
+        }
+        resumo.baixados += 1;
+    }
+    biblioteca_mudou(app, importados);
+    Ok(resumo)
+}
+
+#[tauri::command]
+fn discover_download_cancel(estado: State<DescobrirState>, id: String) -> Result<(), String> {
+    estado.0.lock().map_err(erro_db)?.insert(id);
+    Ok(())
+}
+
+/// Arquivos do item já baixados e presentes na biblioteca.
+#[tauri::command]
+fn discover_downloaded(db: State<db::Db>, id: String) -> Result<Vec<String>, String> {
+    let conn = db.0.lock().map_err(erro_db)?;
+    acervo::baixados(&conn, &id).map_err(|e| e.to_string())
+}
+
 /// Músicas presentes, com título e artista, sem letra em lugar nenhum (lê as tags; fora da thread principal).
 #[tauri::command]
 async fn lyrics_missing(app: AppHandle) -> Result<Vec<library::MediaRow>, String> {
@@ -3270,6 +3442,7 @@ pub fn run() {
             app.manage(motor.state::<TemporizadorState>().clone());
             app.manage(motor.clone());
             app.manage(DownloadsState(Mutex::new(Default::default())));
+            app.manage(DescobrirState(Mutex::new(Default::default())));
             app.manage(TarefasDaTela::default());
             app.manage(NotificadaState(Mutex::new(None)));
             // Eventos do motor → tela (mesmos nomes de sempre); estado do player → MPRIS e
@@ -3385,6 +3558,9 @@ pub fn run() {
             lyrics_lookup,
             discover_search,
             discover_item,
+            discover_download,
+            discover_download_cancel,
+            discover_downloaded,
             player_pause,
             lyrics_save,
             lyrics_missing,

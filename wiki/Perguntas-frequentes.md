@@ -30,7 +30,11 @@ O instalador não tem assinatura digital paga. Clique em **Mais informações �
 
 ### O Skáld usa a internet?
 
-Só quando você pede: buscar letra (LRCLIB), completar informações (MusicBrainz), assinar e baixar podcasts, sincronizar pelo Google Drive e, se você ligar, verificar versão nova. Veja a [política de privacidade](https://beedb.github.io/skald/privacidade.html).
+Só quando você pede: buscar letra (LRCLIB), completar informações (MusicBrainz), assinar e baixar podcasts, buscar, ouvir e baixar no [Descobrir](Descobrir) (Internet Archive), sincronizar pelo Google Drive e, se você ligar, verificar versão nova. Veja a [política de privacidade](https://beedb.github.io/skald/privacidade.html).
+
+### Dá para baixar músicas do YouTube ou do Spotify?
+
+Não. Isso vai contra os termos de uso desses serviços e, na maioria dos casos, contra o direito autoral. Para baixar música de graça e dentro da lei, use o [Descobrir](Descobrir), que busca no Internet Archive e mostra a licença de cada item. Arquivos que você já tem entram pela importação de pastas.
 
 ### O podcast não aceita o endereço
 

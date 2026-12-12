@@ -8,6 +8,7 @@
 - [Organizar a biblioteca](Organizar-a-biblioteca)
 - [Podcasts](Podcasts)
 - [Audiolivros](Audiolivros)
+- [Descobrir (Internet Archive)](Descobrir)
 - [Histórico e estatísticas](Historico-e-estatisticas)
 - [Som](Som)
 - [Aparência](Aparencia)

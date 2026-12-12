@@ -22,6 +22,8 @@ export type Detalhes = {
   bit_depth: number | null;
   canais: number | null;
   capa: string | null;
+  /** Baixada pelo Descobrir (acervo::Origem). */
+  origem: { fonte: string; item: string; pagina_url: string | null; licenca_nome: string; licenca_url: string | null } | null;
 };
 
 function tamanho(bytes: number) {
@@ -49,6 +51,8 @@ function informacoes(d: Detalhes): [string, string][] {
     ["Qualidade", qualidade.length > 0 && qualidade.join(" · ")],
     ["Tamanho", d.file_size ? tamanho(d.file_size) : null],
     ["Arquivo", d.path],
+    ["Origem", d.origem && (d.origem.fonte === "internet_archive" ? `Internet Archive (${d.origem.item})` : d.origem.item)],
+    ["Licença", d.origem?.licenca_nome],
   ];
   return linhas.filter((l): l is [string, string] => Boolean(l[1]));
 }
