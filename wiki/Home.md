@@ -22,6 +22,7 @@ Esta ajuda mostra desde como baixar até como usar cada função.
 | [Organizar a biblioteca](Organizar-a-biblioteca) | Corrigir informações, completar pelo MusicBrainz, editar várias, duplicados |
 | [Podcasts](Podcasts) | Assinar por RSS, baixar episódios, velocidade e retomar |
 | [Audiolivros](Audiolivros) | Livros por pasta, continuar de onde parou, capítulos, velocidade |
+| [Descobrir](Descobrir) | Buscar, ouvir antes e baixar músicas do Internet Archive, com a licença de cada uma |
 | [Histórico e estatísticas](Historico-e-estatisticas) | Histórico, Máquina do Tempo e retrospectivas |
 | [Som](Som) | Crossfade, gapless, normalização de volume e equalizador |
 | [Aparência](Aparencia) | Temas, claro/escuro, cores da capa e barra lateral |

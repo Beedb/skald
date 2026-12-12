@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Compass, ExternalLink, Pause, Play, Search, Sparkle } from "lucide-react";
+import { Check, Compass, Download, ExternalLink, Pause, Play, Search, Sparkle, X } from "lucide-react";
 import { formatarDuracao } from "./Biblioteca";
 import type { EstadoPlayer } from "./PlayerBar";
 
@@ -62,6 +62,30 @@ type Item = {
 };
 
 type Filtro = "todas" | "livres" | "dominio_publico";
+
+type ProgressoDescobrir = { item: string; arquivo: string; indice: number; quantos: number; feito: number; total: number | null };
+type ResumoDescobrir = { baixados: number; ja_tinha: number; falhas: string[]; cancelado: boolean };
+
+/** Downloads em andamento por item: continuam se a pessoa sair da tela e voltar. */
+const downloads = new Map<string, Promise<ResumoDescobrir>>();
+/** Último progresso de cada item, para mostrar ao voltar. */
+const ultimoProgresso = new Map<string, ProgressoDescobrir>();
+
+function plural(n: number, um: string, varios: string) {
+  return `${n} ${n === 1 ? um : varios}`;
+}
+
+function textoResumo(r: ResumoDescobrir) {
+  const partes = [];
+  if (r.baixados) partes.push(`${plural(r.baixados, "música baixada", "músicas baixadas")} para Música/Skáld/Downloads`);
+  if (r.ja_tinha) partes.push(`${plural(r.ja_tinha, "já estava", "já estavam")} na biblioteca`);
+  if (r.cancelado) partes.push("download interrompido");
+  if (!partes.length && !r.falhas.length) partes.push("Nada para baixar");
+  let t = partes.join("; ");
+  t = t.charAt(0).toUpperCase() + t.slice(1) + ".";
+  if (r.falhas.length) t += ` Não deu para baixar: ${r.falhas.join("; ")}`;
+  return t;
+}
 
 /** Última busca, para voltar à tela do jeito que estava. */
 const memoria: { texto: string; filtro: Filtro; resultado: Pagina | null; aberto: string | null } = {
@@ -305,6 +329,51 @@ function ItemView({
   const [item, setItem] = useState<Item | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
   const [descricaoAberta, setDescricaoAberta] = useState(false);
+  const [baixados, setBaixados] = useState<Set<string>>(new Set());
+  const [baixando, setBaixando] = useState(downloads.has(id));
+  const [progresso, setProgresso] = useState<ProgressoDescobrir | null>(ultimoProgresso.get(id) ?? null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const recarregarBaixados = () =>
+    invoke<string[]>("discover_downloaded", { id })
+      .then((l) => setBaixados(new Set(l)))
+      .catch(() => {});
+
+  useEffect(() => {
+    recarregarBaixados();
+    const parar = listen<ProgressoDescobrir>("descobrir-download", (e) => {
+      ultimoProgresso.set(e.payload.item, e.payload);
+      if (e.payload.item === id) setProgresso(e.payload);
+    });
+    // Voltou à tela com um download em andamento: acompanha o fim.
+    const ativo = downloads.get(id);
+    if (ativo) acompanhar(ativo);
+    return () => {
+      parar.then((f) => f());
+    };
+  }, [id]);
+
+  function acompanhar(p: Promise<ResumoDescobrir>) {
+    setBaixando(true);
+    p.then((r) => setAviso(textoResumo(r)))
+      .catch((e) => onErro(String(e)))
+      .finally(() => {
+        setBaixando(false);
+        setProgresso(null);
+        recarregarBaixados();
+      });
+  }
+
+  function baixar(arquivos: string[]) {
+    if (!arquivos.length || downloads.has(id)) return;
+    setAviso(null);
+    const p = invoke<ResumoDescobrir>("discover_download", { id, arquivos }).finally(() => {
+      downloads.delete(id);
+      ultimoProgresso.delete(id);
+    });
+    downloads.set(id, p);
+    acompanhar(p);
+  }
 
   useEffect(() => {
     let valido = true;
@@ -317,6 +386,14 @@ function ItemView({
       valido = false;
     };
   }, [id]);
+
+  const paraBaixar = (item?.faixas ?? [])
+    .filter((f) => f.baixar !== null && !baixados.has(f.arquivos[f.baixar].nome))
+    .map((f) => f.arquivos[f.baixar!].nome);
+  const tamanhoTudo = (item?.faixas ?? []).reduce(
+    (t, f) => t + (f.baixar !== null && !baixados.has(f.arquivos[f.baixar].nome) ? (f.arquivos[f.baixar].tamanho ?? 0) : 0),
+    0,
+  );
 
   const abrir = (url: string) => openUrl(url.replace(/^http:/, "https:")).catch((e) => onErro(String(e)));
 
@@ -340,6 +417,22 @@ function ItemView({
                   .join(" · ")}
               </p>
               <div className="acoes-album">
+                {!item.restrito &&
+                  (baixando ? (
+                    <button onClick={() => invoke("discover_download_cancel", { id }).catch(() => {})}>
+                      <X size={14} aria-hidden="true" />
+                      Parar download
+                    </button>
+                  ) : (
+                    <button className="primario" disabled={!paraBaixar.length} onClick={() => baixar(paraBaixar)}>
+                      <Download size={14} aria-hidden="true" />
+                      {paraBaixar.length === 0
+                        ? "Tudo baixado"
+                        : paraBaixar.length === item.faixas.length
+                          ? `Baixar tudo${tamanhoTudo ? ` (${mb(tamanhoTudo)})` : ""}`
+                          : `Baixar o resto (${paraBaixar.length})`}
+                    </button>
+                  ))}
                 <ChipLicenca l={item.licenca} />
                 {item.licenca.url && item.licenca.url.includes("creativecommons.org/") && (
                   <button className="link" onClick={() => abrir(item.licenca.url!)}>
@@ -351,6 +444,13 @@ function ItemView({
                   Página no Archive
                 </button>
               </div>
+              {baixando && progresso && (
+                <p className="nota">
+                  Baixando {progresso.indice + 1} de {progresso.quantos}
+                  {progresso.total ? ` · ${Math.floor((progresso.feito / progresso.total) * 100)}%` : ` · ${mb(progresso.feito)}`}
+                </p>
+              )}
+              {aviso && <p className="nota destaque">{aviso}</p>}
               {item.licenca.tipo === "nao_informada" && (
                 <p className="nota destaque">Licença não informada: confira na página do item antes de usar.</p>
               )}
@@ -376,6 +476,8 @@ function ItemView({
                 const ativa = url !== undefined && previa.tocando === url;
                 const formatos = [...new Set(f.arquivos.map((a) => a.extensao.toUpperCase()))].join(", ");
                 const baixavel = f.baixar !== null ? f.arquivos[f.baixar] : null;
+                const jaBaixada = baixavel !== null && baixados.has(baixavel.nome);
+                const nesta = baixando && progresso !== null && baixavel !== null && progresso.arquivo === baixavel.nome;
                 return (
                   <li key={n} className={ativa ? "atual" : ""}>
                     <button
@@ -406,7 +508,28 @@ function ItemView({
                           <span style={{ width: `${previa.progresso(f.duracao_ms) * 100}%` }} />
                         </span>
                       )}
+                      {nesta && progresso.total && (
+                        <span className="progresso-episodio baixando" aria-hidden="true">
+                          <span style={{ width: `${(progresso.feito / progresso.total) * 100}%` }} />
+                        </span>
+                      )}
                     </div>
+                    {baixavel &&
+                      (jaBaixada ? (
+                        <span className="baixada-descobrir" title="Já está na biblioteca">
+                          <Check size={16} aria-label="Na biblioteca" />
+                        </span>
+                      ) : (
+                        <button
+                          className="tocar-episodio"
+                          disabled={baixando}
+                          onClick={() => baixar([baixavel.nome])}
+                          aria-label={`Baixar ${f.titulo}`}
+                          title={`Baixar (${baixavel.extensao.toUpperCase()}${baixavel.tamanho ? `, ${mb(baixavel.tamanho)}` : ""})`}
+                        >
+                          <Download size={14} />
+                        </button>
+                      ))}
                   </li>
                 );
               })}

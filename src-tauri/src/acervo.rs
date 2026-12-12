@@ -6,8 +6,10 @@
 //! identifique o programa (`enriquecer::CLIENTE`), pausa entre pedidos em massa e respeito ao 429.
 //! Itens sem licença informada aparecem com a licença `NaoInformada` (decisão de 2026-12-12).
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -151,6 +153,9 @@ pub struct Item {
     /// Archive bloqueia o download (401) e libera só as versões derivadas para tocar.
     pub restrito: bool,
     pub capa_url: String,
+    /// Melhor imagem enviada com o item (capa do disco), se houver. A miniatura do Archive
+    /// (`capa_url`) de item sem imagem é a onda do som: serve na lista, não como capa da música.
+    pub capa_arquivo_url: Option<String>,
     pub pagina_url: String,
     pub faixas: Vec<Faixa>,
 }
@@ -198,9 +203,9 @@ pub fn duracao_ms(s: &str) -> Option<i64> {
     (seg.is_finite() && seg >= 0.0).then(|| (seg * 1000.0).round() as i64)
 }
 
-/// Número da faixa em "01", "3/12" ou "1".
+/// Número da faixa em "01", "3/12" ou "1" ("0" = sem número).
 fn numero_faixa(s: &str) -> Option<u32> {
-    s.split('/').next()?.trim().parse().ok()
+    s.split('/').next()?.trim().parse().ok().filter(|&n| n > 0)
 }
 
 /// Codifica cada parte do caminho para a URL (mantém as barras).
@@ -309,8 +314,9 @@ pub fn ler_item(v: &Value) -> Result<Item, String> {
         atual
     };
 
-    // Agrupa as versões tocáveis pela raiz, na ordem em que aparecem.
-    let mut grupos: Vec<(String, Vec<&Value>)> = vec![];
+    // Agrupa as versões tocáveis pela raiz sem a extensão (o mesmo áudio pode ter sido enviado
+    // em dois originais, "x.mp3" e "x.ogg"), na ordem em que aparecem.
+    let mut grupos: Vec<(String, String, Vec<&Value>)> = vec![];
     for f in &arquivos {
         let Some(nome) = nome_de(f) else { continue };
         if extensao(&nome).is_none() || texto(f.get("private")).is_some_and(|p| p == "true") {
@@ -320,9 +326,10 @@ pub fn ler_item(v: &Value) -> Result<Item, String> {
             continue;
         }
         let r = raiz(f);
-        match grupos.iter_mut().find(|(k, _)| *k == r) {
-            Some((_, l)) => l.push(f),
-            None => grupos.push((r, vec![f])),
+        let chave = r.rsplit_once('.').map(|(n, _)| n.to_string()).unwrap_or_else(|| r.clone());
+        match grupos.iter_mut().find(|(k, _, _)| *k == chave) {
+            Some((_, _, l)) => l.push(f),
+            None => grupos.push((chave, r, vec![f])),
         }
     }
 
@@ -330,7 +337,7 @@ pub fn ler_item(v: &Value) -> Result<Item, String> {
     let titulo_item = texto(meta.get("title")).unwrap_or_else(|| id.clone());
     let mut faixas: Vec<Faixa> = grupos
         .into_iter()
-        .map(|(raiz, versoes)| {
+        .map(|(_, raiz, versoes)| {
             let campo = |k: &str| versoes.iter().find_map(|f| texto(f.get(k)));
             let arquivos: Vec<Arquivo> = versoes
                 .iter()
@@ -353,11 +360,13 @@ pub fn ler_item(v: &Value) -> Result<Item, String> {
                 .min_by_key(|&i| peso(&arquivos[i]))
                 .unwrap_or(0);
             let baixar = (!restrito).then(|| {
-                arquivos
-                    .iter()
-                    .position(|a| a.original)
+                // Original tocável (sem perdas antes, depois o maior); senão FLAC; senão o maior.
+                let melhor = |l: &mut dyn Iterator<Item = usize>| {
+                    l.max_by_key(|&i| (sem_perdas(&arquivos[i]), arquivos[i].tamanho.unwrap_or(0)))
+                };
+                melhor(&mut (0..arquivos.len()).filter(|&i| arquivos[i].original))
                     .or_else(|| arquivos.iter().position(|a| a.extensao == "flac"))
-                    .or_else(|| (0..arquivos.len()).max_by_key(|&i| arquivos[i].tamanho.unwrap_or(0)))
+                    .or_else(|| melhor(&mut (0..arquivos.len())))
                     .unwrap_or(0)
             });
             let base = raiz.rsplit('/').next().unwrap_or(&raiz);
@@ -382,7 +391,33 @@ pub fn ler_item(v: &Value) -> Result<Item, String> {
         faixas.sort_by_key(|f| f.numero);
     }
 
+    // Capa: imagem original com "cover"/"front"/"capa" no nome; senão a maior imagem original.
+    let imagens: Vec<(String, u64)> = arquivos
+        .iter()
+        .filter(|f| texto(f.get("source")).is_some_and(|s| s == "original"))
+        // "Item Tile" (`__ia_thumb.jpg`) é a miniatura que o próprio Archive gera.
+        .filter(|f| texto(f.get("format")).is_none_or(|t| t != "Item Tile"))
+        .filter_map(|f| {
+            let nome = nome_de(f)?;
+            if nome.starts_with("__ia_thumb") {
+                return None;
+            }
+            let ext = nome.rsplit_once('.')?.1.to_ascii_lowercase();
+            matches!(ext.as_str(), "jpg" | "jpeg" | "png").then(|| (nome, numero_u64(f.get("size")).unwrap_or(0)))
+        })
+        .filter(|(_, t)| *t <= 15 * 1024 * 1024)
+        .collect();
+    let capa_arquivo_url = imagens
+        .iter()
+        .find(|(n, _)| {
+            let n = n.to_lowercase();
+            ["cover", "front", "capa", "folder"].iter().any(|p| n.contains(p))
+        })
+        .or_else(|| imagens.iter().max_by_key(|(_, t)| *t))
+        .map(|(n, _)| url_download(&id, n));
+
     Ok(Item {
+        capa_arquivo_url,
         titulo: titulo_item,
         criador: criador_item,
         data: texto(meta.get("date")).map(|s| s.chars().take(10).collect()).filter(|s: &String| !s.starts_with("0000")),
@@ -458,6 +493,115 @@ pub fn item(id: &str) -> Result<Item, String> {
     ler_item(&v)
 }
 
+// ---------- Download (etapa 74) ----------
+
+pub const FONTE: &str = "internet_archive";
+
+/// Pasta da música baixada: `<raiz>/<Artista>/<Título do item>/` (raiz = `<Música>/Skáld/Downloads`).
+pub fn pasta_destino(raiz: &Path, item: &Item) -> PathBuf {
+    let artista = item.criador.as_deref().unwrap_or("Artista desconhecido");
+    raiz.join(crate::podcasts::nome_seguro(artista, 80)).join(crate::podcasts::nome_seguro(&item.titulo, 100))
+}
+
+/// Destino livre para `arquivo` dentro de `pasta`: o nome do arquivo no Archive (sem as
+/// subpastas); se já existir, "nome (2).ext" e assim por diante. Nunca sobrescreve.
+pub fn destino_livre(pasta: &Path, arquivo: &str) -> PathBuf {
+    let base = arquivo.rsplit('/').next().unwrap_or(arquivo);
+    let nome = crate::podcasts::nome_seguro(base, 150);
+    let (raiz, ext) = match nome.rsplit_once('.') {
+        Some((r, e)) => (r.to_string(), format!(".{e}")),
+        None => (nome.clone(), String::new()),
+    };
+    let mut destino = pasta.join(&nome);
+    let mut n = 2;
+    while destino.exists() {
+        destino = pasta.join(format!("{raiz} ({n}){ext}"));
+        n += 1;
+    }
+    destino
+}
+
+/// Arquivos do item já baixados e presentes na biblioteca.
+pub fn baixados(conn: &Connection, item: &str) -> rusqlite::Result<Vec<String>> {
+    let mut st = conn.prepare(
+        "SELECT o.arquivo FROM media_origem o JOIN media m ON m.id = o.media_id
+         WHERE o.fonte = ?1 AND o.item = ?2 AND m.missing = 0",
+    )?;
+    let l = st.query_map(params![FONTE, item], |r| r.get(0))?.collect();
+    l
+}
+
+/// Guarda de onde veio a música e a licença.
+pub fn registrar(conn: &Connection, media_id: i64, item: &Item, arquivo: &str, agora: i64) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO media_origem (media_id, fonte, item, arquivo, pagina_url, licenca_nome, licenca_url, baixado_em)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![media_id, FONTE, item.id, arquivo, item.pagina_url, item.licenca.nome, item.licenca.url, agora],
+    )?;
+    Ok(())
+}
+
+/// Completa no banco (nunca no arquivo) só o que o arquivo não trouxe: título (quando veio do
+/// nome do arquivo), artista, álbum, ano e número da faixa, com os dados do Archive.
+pub fn completar(conn: &Connection, media_id: i64, faixa: &Faixa, item: &Item) -> rusqlite::Result<()> {
+    let Some((titulo, caminho)) = conn
+        .query_row("SELECT title, path FROM media WHERE id = ?1", [media_id], |r| {
+            Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+        })
+        .optional()?
+    else {
+        return Ok(());
+    };
+    let do_nome = Path::new(&caminho).file_stem().map(|s| s.to_string_lossy().to_string());
+    let titulo_veio_do_nome = titulo.is_none() || titulo == do_nome;
+    let ano = item.data.as_deref().and_then(|d| d.get(..4)).and_then(|a| a.parse::<i64>().ok()).filter(|a| *a > 0);
+    conn.execute(
+        "UPDATE media SET
+            title = CASE WHEN ?2 THEN ?3 ELSE title END,
+            artist = COALESCE(artist, ?4), album = COALESCE(album, ?5),
+            year = COALESCE(year, ?6), track_number = COALESCE(track_number, ?7),
+            search_text = NULL
+         WHERE id = ?1",
+        params![
+            media_id,
+            titulo_veio_do_nome,
+            faixa.titulo,
+            faixa.artista,
+            faixa.album,
+            ano,
+            faixa.numero.map(i64::from)
+        ],
+    )?;
+    Ok(())
+}
+
+/// Origem e licença de uma música baixada pelo Skáld.
+#[derive(Serialize, Debug, Default, Clone, PartialEq)]
+pub struct Origem {
+    pub fonte: String,
+    pub item: String,
+    pub pagina_url: Option<String>,
+    pub licenca_nome: String,
+    pub licenca_url: Option<String>,
+}
+
+pub fn origem(conn: &Connection, media_id: i64) -> rusqlite::Result<Option<Origem>> {
+    conn.query_row(
+        "SELECT fonte, item, pagina_url, licenca_nome, licenca_url FROM media_origem WHERE media_id = ?1",
+        [media_id],
+        |r| {
+            Ok(Origem {
+                fonte: r.get(0)?,
+                item: r.get(1)?,
+                pagina_url: r.get(2)?,
+                licenca_nome: r.get(3)?,
+                licenca_url: r.get(4)?,
+            })
+        },
+    )
+    .optional()
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -487,6 +631,7 @@ mod testes {
         assert_eq!(duracao_ms("abc"), None);
         assert_eq!(numero_faixa("03/12"), Some(3));
         assert_eq!(numero_faixa("x"), None);
+        assert_eq!(numero_faixa("0"), None);
     }
 
     #[test]
@@ -555,6 +700,27 @@ mod testes {
     }
 
     #[test]
+    fn originais_do_mesmo_audio_viram_uma_faixa() {
+        let v = json!({"metadata": {"identifier": "radio"},
+            "files": [
+                {"name": "prog_en.mp3", "source": "original", "format": "VBR MP3", "size": "114"},
+                {"name": "prog_en.ogg", "source": "original", "format": "Ogg Vorbis", "size": "113"},
+                {"name": "prog_en_64kb.mp3", "source": "derivative", "format": "64Kbps MP3", "size": "30", "original": "prog_en.mp3"},
+                {"name": "Chopin_No.1.mp3", "source": "original", "format": "VBR MP3", "size": "5"},
+                {"name": "Chopin_No.2.mp3", "source": "original", "format": "VBR MP3", "size": "5"}
+            ]});
+        let i = ler_item(&v).unwrap();
+        assert_eq!(i.faixas.len(), 3);
+        let f = &i.faixas[0];
+        assert_eq!(f.arquivos.len(), 3);
+        assert_eq!(f.arquivos[f.baixar.unwrap()].nome, "prog_en.mp3");
+        assert_eq!(f.arquivos[f.ouvir].nome, "prog_en_64kb.mp3");
+        // "No.1" e "No.2" não se confundem, e o título vem do nome inteiro.
+        assert_eq!(i.faixas[1].titulo, "Chopin_No.1");
+        assert_eq!(i.faixas[2].titulo, "Chopin_No.2");
+    }
+
+    #[test]
     fn item_restrito_so_ouvir() {
         let v = json!({"metadata": {"identifier": "r", "access-restricted-item": "true"},
             "files": [
@@ -570,6 +736,55 @@ mod testes {
         assert_eq!(i.faixas[0].arquivos[0].nome, "a.mp3");
         assert_eq!(i.faixas[0].baixar, None);
         assert!(ler_item(&json!({})).is_err());
+    }
+
+    #[test]
+    fn registra_completa_e_lista_baixados() {
+        let conn = crate::db::open(Path::new(":memory:")).unwrap();
+        // 1: sem tags (título = nome do arquivo); 2: com tags próprias, que ficam.
+        conn.execute("INSERT INTO media (id, path, title) VALUES (1, '/m/gd77d1t01.flac', 'gd77d1t01')", []).unwrap();
+        conn.execute("INSERT INTO media (id, path, title, artist, year) VALUES (2, '/m/b.mp3', 'Meu título', 'Eu', 1999)", []).unwrap();
+        let v = json!({"metadata": {"identifier": "gd77", "title": "Show", "creator": "Banda", "date": "1977-05-08",
+            "licenseurl": "https://creativecommons.org/licenses/by-nc/4.0/"},
+            "files": [{"name": "gd77d1t01.flac", "source": "original", "format": "Flac", "title": "Minglewood", "track": "1"},
+                      {"name": "b.mp3", "source": "original", "format": "VBR MP3", "title": "Outro", "track": "2"},
+                      {"name": "foto grande.jpg", "source": "original", "format": "JPEG", "size": "900"},
+                      {"name": "front.jpg", "source": "original", "format": "JPEG", "size": "100"},
+                      {"name": "__ia_thumb.jpg", "source": "original", "format": "Item Tile", "size": "99999"}]});
+        let item = ler_item(&v).unwrap();
+        assert_eq!(item.capa_arquivo_url.as_deref(), Some("https://archive.org/download/gd77/front.jpg"));
+        for (media, f) in [(1, 0), (2, 1)] {
+            completar(&conn, media, &item.faixas[f], &item).unwrap();
+            registrar(&conn, media, &item, &item.faixas[f].arquivos[0].nome, 10).unwrap();
+        }
+        let ler = |id: i64| {
+            conn.query_row("SELECT title, artist, album, year, track_number FROM media WHERE id = ?1", [id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?))
+            })
+            .unwrap()
+        };
+        assert_eq!(ler(1), ("Minglewood".into(), Some("Banda".into()), Some("Show".into()), Some(1977), Some(1)));
+        // As tags do arquivo nunca são trocadas; só o que faltava entra.
+        assert_eq!(ler(2), ("Meu título".into(), Some("Eu".into()), Some("Show".into()), Some(1999), Some(2)));
+        let mut b = baixados(&conn, "gd77").unwrap();
+        b.sort();
+        assert_eq!(b, vec!["b.mp3", "gd77d1t01.flac"]);
+        assert_eq!(origem(&conn, 1).unwrap().unwrap().licenca_nome, "CC BY-NC 4.0");
+        conn.execute("UPDATE media SET missing = 1 WHERE id = 2", []).unwrap();
+        assert_eq!(baixados(&conn, "gd77").unwrap(), vec!["gd77d1t01.flac"]);
+        conn.execute("DELETE FROM media WHERE id = 1", []).unwrap();
+        assert!(origem(&conn, 1).unwrap().is_none());
+    }
+
+    #[test]
+    fn destino_nunca_sobrescreve() {
+        let pasta = crate::teste_util::pasta("skald-acervo-destino");
+        std::fs::create_dir_all(&pasta).unwrap();
+        assert_eq!(destino_livre(&pasta, "disco 1/01: a?.mp3"), pasta.join("01_ a_.mp3"));
+        std::fs::write(pasta.join("x.mp3"), b"1").unwrap();
+        std::fs::write(pasta.join("x (2).mp3"), b"1").unwrap();
+        assert_eq!(destino_livre(&pasta, "x.mp3"), pasta.join("x (3).mp3"));
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 
     /// Consulta real (rede): cargo test ensaio_acervo -- --ignored --nocapture

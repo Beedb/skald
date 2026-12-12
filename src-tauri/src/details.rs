@@ -30,6 +30,8 @@ pub struct Detalhes {
     pub canais: Option<u8>,
     /// Data URL (`data:image/...;base64,...`), se houver capa.
     pub capa: Option<String>,
+    /// Baixada pelo Skáld (Descobrir): de onde veio e a licença.
+    pub origem: Option<crate::acervo::Origem>,
 }
 
 /// Pasta das capas guardadas só no Skáld (escolhidas sem mexer no arquivo de música).
@@ -87,6 +89,12 @@ pub fn do_banco(conn: &Connection, id: i64) -> Result<Option<Detalhes>, String> 
         )
         .optional()
         .map_err(|e| e.to_string())
+        .map(|d| {
+            d.map(|mut d| {
+                d.origem = crate::acervo::origem(conn, id).ok().flatten();
+                d
+            })
+        })
 }
 
 /// Lê do arquivo o que não está no banco. Arquivo ausente ou ilegível: devolve só o do banco.
