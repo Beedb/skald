@@ -286,7 +286,7 @@ Um commit por item; 130 testes do Rust (mais 8 ensaios `#[ignore]`) na 0.4.1. Te
 | Playlists inteligentes | [x] | [x] | [ ] |
 | Audiolivros | [x] | [x] | [ ] |
 
-## Fase 13 (baixar músicas pelo Internet Archive) — feita e testada no Linux (2026-12-12); falta Android e Windows
+## Fase 13 (baixar músicas pelo Internet Archive) — feita e testada no Linux (2026-12-12) e no Windows (2026-12-13); falta Android
 
 Decisões (2026-11-28):
 - Fonte: só o Internet Archive (API pública). Nunca YouTube, Spotify, Deezer ou sites de "baixar MP3" (termos de uso, direito autoral e risco para o repositório, as releases e o app do Google). Jamendo e link direto ficam como possibilidades futuras.
@@ -301,13 +301,13 @@ Etapas (marcar `[x]` por plataforma depois de testar):
 
 | Etapa | Linux | Android | Windows |
 |---|---|---|---|
-| 72 | [x] | [ ] | [ ] |
-| 73 | [x] | [ ] | [ ] |
-| 74 | [x] | [ ] | [ ] |
+| 72 | [x] | [ ] | [x] |
+| 73 | [x] | [ ] | [x] |
+| 74 | [x] | [ ] | [x] |
 
 ## Estado atual
 
-**MVP, Fase 2 (etapas 10 a 19), Fase 3 (20 a 23), Fase 4 (24 a 28), Fase 5 (29 a 32) e Fase 6 (33 a 35) concluídos; Fase 7 concluída no Linux (36 a 41), no Android (36 a 43) e no Windows (36 a 41); Fase 8 (Windows) concluída (44 a 53). Fase 9 concluída (66 a 70) no Linux, Android e Windows. Fase 11: widget (60, 61) e Android Auto (62) concluídos no Android; 63, 64, 65 e 71 testados no Linux e no Android; app do Google em produção. Fase 10 (podcasts, 54 a 59) testada no Linux, Android e Windows; 65 e 71 testadas no Linux e no Android (Windows segue em andamento). Versão atual: **0.5.0** (2026-12-13: Descobrir/Internet Archive, motor do Android sem a tela; Windows "em breve" até testar a Fase 13). 0.4.2 (2026-11-28: Windows volta com tudo da 0.4.x, categorias sincronizam, pausa ao desconectar o fone no Linux/Windows, fim sem silêncio a 2× no Windows). 0.4.1 (2026-11-22: Completar informações mais rápido, 8 músicas por consulta ao MusicBrainz e som 3 por vez; Windows marcado "em breve"). 0.4.0 (2026-11-22): Fase 12, duplicados, betas. Antes: **0.3.1** (release v0.3.1, 2026-11-18: Linux e Android, com a sincronização de dados por pasta; Windows anexado em 2026-11-18 após o teste). Windows: seção "Windows (testado em 2026-11-18, v0.3.1)" abaixo.**
+**MVP, Fase 2 (etapas 10 a 19), Fase 3 (20 a 23), Fase 4 (24 a 28), Fase 5 (29 a 32) e Fase 6 (33 a 35) concluídos; Fase 7 concluída no Linux (36 a 41), no Android (36 a 43) e no Windows (36 a 41); Fase 8 (Windows) concluída (44 a 53). Fase 9 concluída (66 a 70) no Linux, Android e Windows. Fase 11: widget (60, 61) e Android Auto (62) concluídos no Android; 63, 64, 65 e 71 testados no Linux e no Android; app do Google em produção. Fase 10 (podcasts, 54 a 59) testada no Linux, Android e Windows; 65 e 71 testadas no Linux e no Android (Windows segue em andamento). Versão atual: **0.5.0** (2026-12-13: Descobrir/Internet Archive, motor do Android sem a tela; `.exe` anexado em 2026-12-13 depois do teste da Fase 13 no Windows). 0.4.2 (2026-11-28: Windows volta com tudo da 0.4.x, categorias sincronizam, pausa ao desconectar o fone no Linux/Windows, fim sem silêncio a 2× no Windows). 0.4.1 (2026-11-22: Completar informações mais rápido, 8 músicas por consulta ao MusicBrainz e som 3 por vez; Windows marcado "em breve"). 0.4.0 (2026-11-22): Fase 12, duplicados, betas. Antes: **0.3.1** (release v0.3.1, 2026-11-18: Linux e Android, com a sincronização de dados por pasta; Windows anexado em 2026-11-18 após o teste). Windows: seção "Windows (testado em 2026-11-18, v0.3.1)" abaixo.**
 
 ### Fase 7 (36 a 43; testada no Linux e no Android)
 
@@ -431,4 +431,5 @@ Etapas (marcar `[x]` por plataforma depois de testar):
   - Cópia do banco do PC antes da migração v14: `~/.local/share/com.skald.app/skald-antes-etapa65.db`.
 - **Motor fora do Tauri (2026-12-11, etapas 1 a 8 de `docs/motor-android.md`)**: banco, player, fila, histórico, retomar e temporizador sobem em `iniciar_motor` sem a tela (`motor::Motor`, eventos `emit`/`ouvir`). No Android, widget, notificação e Android Auto ligam o motor com o app fechado (`Midia.iniciarMotor`, `motor_do_processo`); tirar dos recentes não encerra mais o processo (`prevent_exit`) e reabrir recria a janela (`Midia.telaAberta`). Testado no S24+ e no DHU. Falta só a etapa 9 (opcional: resto dos comandos no motor, crate separado).
 - v0.4.2.1 (2026-12-02, só Android): retrospectiva exportada vai para `Pictures/Skáld/Retrospectivas` e é indexada (`Midia.indexar` → MediaScanner), aparece na Galeria; testado no S24+.
-- Depois da 0.4.2: conferir o `.exe` anexado pelo CI e enviar o rascunho do Buttondown (os da 0.4.0/0.4.1 podem ser apagados). Falta testar o `.rpm` num Fedora.
+- Fase 13 no Windows (2026-12-13, v0.5.0): `cargo test` 144 passando, `ensaio_acervo` ok; no app (depuração do WebView2): busca com filtro, item, prévia (OGG pelo `<audio>`), baixar faixa pela tela (`Music\Skáld\Downloads\<Artista>\<Item>\`, nome com apóstrofo), cancelar (sem `.parte` restante), tags do arquivo mantidas, capa do item e licença na aba Sobre; item sem imagem original fica sem capa. Instalador do CI instalado por cima e conferido; `.exe` anexado (marca tirada, job `release` rodado de novo). Banco de antes em `%APPDATA%\com.skald.app\skald-antes-0.5.0.db`.
+- Falta: enviar o rascunho da 0.5.0 no Buttondown (os da 0.4.0/0.4.1 podem ser apagados); testar o `.rpm` num Fedora; Fase 13 no Android.
