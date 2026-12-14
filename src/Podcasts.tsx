@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { Check, CircleDashed, Download, FolderPlus, Play, RefreshCw, Rss, RotateCcw, Sparkle, X } from "lucide-react";
+import { Check, CircleDashed, Download, FolderPlus, Play, RefreshCw, Rss, RotateCcw, X } from "lucide-react";
 import Capa from "./Capa";
 import { formatarDuracao } from "./Biblioteca";
 import { escolherPasta, garantirPermissao, noAndroid, tocarAo } from "./android";
@@ -175,7 +175,6 @@ export default function Podcasts({
     <section className="colecao">
       <div className="podcasts-topo">
         <h2>
-          <Sparkle size={18} className="estrela" aria-hidden="true" />
           Podcasts
         </h2>
         <div className="podcasts-acoes">

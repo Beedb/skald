@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, FolderPlus, Play, RotateCcw, Sparkle } from "lucide-react";
+import { Check, FolderPlus, Play, RotateCcw } from "lucide-react";
 import Capa from "./Capa";
 import { formatarDuracao } from "./Biblioteca";
 import { escolherPasta, garantirPermissao, noAndroid, tocarAo } from "./android";
@@ -91,7 +91,6 @@ export default function Audiolivros({
     <section className="colecao">
       <div className="podcasts-topo">
         <h2>
-          <Sparkle size={18} className="estrela" aria-hidden="true" />
           Audiolivros
         </h2>
         <div className="podcasts-acoes">

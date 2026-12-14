@@ -810,16 +810,6 @@ body {
   color: var(--forte);
 }
 
-.cfg-icone {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--raio-p);
-  background: color-mix(in srgb, var(--acento) 16%, transparent);
-  color: var(--acento);
-}
-
 .cfg-linhas {
   display: flex;
   flex-direction: column;
@@ -2162,8 +2152,8 @@ button.primario {
 }
 
 .item-lateral.ativo {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--acento) 45%, transparent), color-mix(in srgb, var(--acento) 12%, transparent));
-  border-color: color-mix(in srgb, var(--acento) 55%, transparent);
+  background: color-mix(in srgb, var(--lateral-ativo) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--acento);
   color: var(--lateral-ativo);
   font-weight: 600;
 }
@@ -2270,9 +2260,7 @@ button.primario {
   gap: 0.4rem;
   padding: 0.4rem;
   border-radius: var(--raio-p);
-  border: 1px solid color-mix(in srgb, var(--acento) 60%, transparent);
-  background: color-mix(in srgb, var(--acento) 8%, var(--lateral-cartao, var(--card)));
-  box-shadow: var(--sombra);
+  background: var(--lateral-cartao, var(--card));
 }
 
 .lateral-tocando-faixa {
@@ -2641,11 +2629,6 @@ input[type="range"].trilha:disabled {
   gap: 0.5rem;
   margin: 0;
   font-size: 2rem;
-}
-
-.estrela {
-  color: var(--acento);
-  flex-shrink: 0;
 }
 
 .secao-inicio {

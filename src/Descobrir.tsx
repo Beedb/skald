@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, Compass, Download, ExternalLink, Pause, Play, Search, Sparkle, X } from "lucide-react";
+import { Check, Compass, Download, ExternalLink, Pause, Play, Search, X } from "lucide-react";
 import { formatarDuracao } from "./Biblioteca";
 import type { EstadoPlayer } from "./PlayerBar";
 
@@ -241,7 +241,6 @@ export default function Descobrir({ onErro }: { onErro: (m: string) => void }) {
     <section className="colecao descobrir">
       <div className="podcasts-topo">
         <h2>
-          <Sparkle size={18} className="estrela" aria-hidden="true" />
           Descobrir
         </h2>
       </div>
@@ -280,8 +279,7 @@ export default function Descobrir({ onErro }: { onErro: (m: string) => void }) {
           </button>
         </div>
         <p className="nota">
-          Músicas do Internet Archive. A internet só é usada quando você busca ou ouve. Cada item tem a sua licença: confira
-          antes de usar.
+          Acervo do Internet Archive (usa a internet). Cada item tem a sua licença.
         </p>
       </form>
       <div className="colecao-rolagem">

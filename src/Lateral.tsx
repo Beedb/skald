@@ -29,7 +29,7 @@ import {
   Plus,
   Podcast,
   Settings,
-  Sparkles,
+  ListFilter,
   Tags,
 } from "lucide-react";
 import type { ChaveAlbum } from "./Colecao";
@@ -321,7 +321,7 @@ export default function Lateral({ vista, playlists, onVista, onErro, onAviso, r,
     <li key={p.id}>
       {item(
         naPlaylist(p.id),
-        p.inteligente ? <Sparkles size={16} /> : <span className="inicial">{(p.name.trim()[0] ?? "♪").toUpperCase()}</span>,
+        p.inteligente ? <ListFilter size={16} /> : <span className="inicial">{(p.name.trim()[0] ?? "♪").toUpperCase()}</span>,
         p.name,
         () => onVista({ tipo: "playlist", id: p.id }),
         { qtd: p.total, dica: `${p.name} · ${p.total} ${p.total === 1 ? "música" : "músicas"}` },
@@ -469,7 +469,7 @@ export default function Lateral({ vista, playlists, onVista, onErro, onAviso, r,
               : !criando && item(false, <FolderPlus size={16} />, "Nova pasta", novaPasta, { classe: "criar" })}
             {!criando &&
               !editPasta &&
-              item(false, <Sparkles size={16} />, "Nova playlist inteligente", () => setCriandoInteligente(true), { classe: "criar" })}
+              item(false, <ListFilter size={16} />, "Nova playlist inteligente", () => setCriandoInteligente(true), { classe: "criar" })}
             {!criando && !editPasta && item(false, <FileInput size={16} />, "Importar M3U…", importarM3u, { classe: "criar" })}
             {/* No body: no celular a lateral é uma gaveta com transform, que prenderia o modal. */}
             {criandoInteligente &&

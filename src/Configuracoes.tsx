@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { aplicarTema, ModoTema, temDuasVariantes, TEMAS } from "./tema";
 import { escolherPasta, garantirPermissao, noAndroid } from "./android";
-import { Bell, Cloud, Database, FolderOpen, Library, Monitor, Palette, Play, type LucideIcon } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 
 type Normalizacao = "desligada" | "faixa" | "album";
 type Preset = "desligado" | "grave" | "agudo" | "bateria" | "voz" | "instrumental" | "personalizado";
@@ -68,7 +68,7 @@ function SeletorSaida({ onErro }: { onErro: (m: string) => void }) {
   return (
     <Linha
       titulo="Saída de áudio"
-      nota="Onde o som sai. Na padrão do sistema, o Skáld segue o que você escolher no sistema (ao ligar um fone, por exemplo). Vale na hora."
+      nota="Na padrão do sistema, segue o que você escolher no sistema."
     >
       <select
         value={escolhida ?? ""}
@@ -130,15 +130,10 @@ function tamanho(bytes: number) {
 /** Página de inscrição nos avisos de novas versões (lista e envio ficam no Buttondown). */
 const PAGINA_AVISOS = "https://buttondown.com/skald";
 
-function Cartao({ icone: Icone, titulo, children }: { icone: LucideIcon; titulo: string; children: React.ReactNode }) {
+function Cartao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <section className="cfg-cartao" aria-label={titulo}>
-      <h3>
-        <span className="cfg-icone" aria-hidden="true">
-          <Icone size={18} />
-        </span>
-        {titulo}
-      </h3>
+      <h3>{titulo}</h3>
       <div className="cfg-linhas">{children}</div>
     </section>
   );
@@ -324,7 +319,7 @@ function CartaoSincronizacao() {
   }
 
   return (
-    <Cartao icone={Cloud} titulo="Sincronização">
+    <Cartao titulo="Sincronização">
       {!estado ? (
         <Linha titulo="Google Drive" nota="…" />
       ) : !estado.disponivel ? (
@@ -336,7 +331,7 @@ function CartaoSincronizacao() {
               Conectado como <strong>{estado.email}</strong>
             </>
           }
-          nota="A pasta “Skáld” está pronta no seu Google Drive. O Skáld só enxerga essa pasta. Sair desconecta este aparelho; nada no Drive é apagado."
+          nota="O Skáld só usa a pasta “Skáld” do seu Drive. Sair não apaga nada no Drive."
         >
           <button onClick={sair} disabled={sincronizando}>
             Sair
@@ -348,7 +343,7 @@ function CartaoSincronizacao() {
           nota={
             entrando
               ? "Autorize no navegador que abriu e depois volte para cá."
-              : "Guarde músicas, playlists e histórico numa pasta “Skáld” no seu Google Drive para usar nos outros aparelhos. O Skáld só enxerga essa pasta, e nada sai do aparelho sem você pedir."
+              : "Músicas, playlists e histórico numa pasta “Skáld” do Drive, para usar em outros aparelhos."
           }
         >
           {entrando ? (
@@ -364,7 +359,7 @@ function CartaoSincronizacao() {
           nota={
             sincronizando
               ? textoProgresso(progresso)
-              : `Baixa as músicas do Drive que faltam neste aparelho${enviar ? " e envia as que o Drive não tem" : ""}. Depois junta playlists, curtidas, histórico e apelidos de todos os aparelhos. Nenhuma música é apagada, nem aqui nem no Drive.`
+              : `Baixa o que falta aqui${enviar ? ", envia o que falta no Drive" : ""} e junta playlists, curtidas e histórico. Nada é apagado.`
           }
         >
           {sincronizando ? (
@@ -377,7 +372,7 @@ function CartaoSincronizacao() {
       {estado?.conectado && (
         <Linha
           titulo="Enviar músicas deste aparelho"
-          nota="Desligado, só baixa do Drive (útil num aparelho que já tem as mesmas músicas de outro). Playlists e histórico seguem sincronizando."
+          nota="Desligado, só baixa do Drive."
         >
           <Interruptor ligado={enviar} rotulo="Enviar músicas deste aparelho" onMudar={mudarEnviar} />
         </Linha>
@@ -387,9 +382,7 @@ function CartaoSincronizacao() {
         nota={
           pastaDados ? (
             <>
-              Playlists, curtidas, histórico e apelidos ficam em <strong>{pastaDados}</strong>, juntados ao abrir, a cada 5
-              minutos e ao fechar. Use a mesma pasta, sincronizada pelo Syncthing, em todos os aparelhos. As músicas vão pela
-              pasta de música que o Syncthing também sincroniza.
+              Playlists, curtidas e histórico ficam em <strong>{pastaDados}</strong> (ao abrir, a cada 5 min e ao fechar).
             </>
           ) : (
             "Sem nuvem: escolha uma pasta que outro programa (como o Syncthing) mantém igual nos seus aparelhos, e o Skáld junta playlists, curtidas, histórico e apelidos por ela. Nada vai para a internet."
@@ -684,32 +677,31 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
     <section className="configuracoes">
       <h2>Configurações</h2>
 
-      <Cartao icone={Bell} titulo="Novidades">
+      <Cartao titulo="Novidades">
         <Linha
           titulo={
             <>
               Versão do Skáld: <strong>{versao ?? "…"}</strong>
             </>
           }
-          nota="O que mudou em cada versão está nas notas, no GitHub."
         >
           <button onClick={() => openUrl("https://github.com/Beedb/skald/releases")}>Notas das versões…</button>
         </Linha>
         <Linha
           titulo="Aviso de novas versões por e-mail"
-          nota="Abre a página de inscrição no navegador. O cadastro é feito no Buttondown, com confirmação por e-mail e descadastro em qualquer aviso; o Skáld não guarda nem envia o seu e-mail."
+          nota="Inscrição no Buttondown. O Skáld não guarda o seu e-mail."
         >
           <button onClick={() => openUrl(PAGINA_AVISOS)}>Receber avisos…</button>
         </Linha>
         <Linha
           titulo="Verificar novas versões ao abrir"
-          nota="Consulta o GitHub ao abrir o Skáld e mostra um aviso no topo quando houver versão nova. É o único acesso à internet que o Skáld faz sozinho, por isso vem desligado."
+          nota="Consulta o GitHub ao abrir."
         >
           <Interruptor ligado={verificarVersao} rotulo="Verificar novas versões ao abrir" onMudar={gravarVerificarVersao} />
         </Linha>
       </Cartao>
 
-      <Cartao icone={Palette} titulo="Aparência">
+      <Cartao titulo="Aparência">
         <Linha titulo="Tema">
           <select value={tema} aria-label="Tema" onChange={(e) => gravarAparencia(e.target.value, modo)}>
             {TEMAS.map((t) => (
@@ -733,20 +725,20 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         </Linha>
         <Linha
           titulo="Cores da capa"
-          nota="O destaque da interface e o fundo do player acompanham a capa da música atual, sempre com contraste legível."
+          nota="O destaque acompanha a capa da música atual."
         >
           <Interruptor ligado={coresDinamicas} rotulo="Cores da capa" onMudar={gravarCoresDinamicas} />
         </Linha>
       </Cartao>
 
-      <Cartao icone={Play} titulo="Reprodução">
+      <Cartao titulo="Reprodução">
         <Linha
           titulo={
             <>
               Crossfade: <strong>{crossfade === 0 ? "desligado" : `${crossfade} s`}</strong>
             </>
           }
-          nota="Sobrepõe o fim de uma música ao início da seguinte. Entre faixas do mesmo álbum não há crossfade: elas são emendadas sem pausa (gapless). Vale a partir da próxima troca de música."
+          nota="Faixas do mesmo álbum emendam sem pausa, sem crossfade."
         >
           <input
             type="range"
@@ -763,7 +755,7 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         </Linha>
         <Linha
           titulo="Continuar tocando"
-          nota="Quando a fila ou a playlist acaba, segue com músicas do mesmo artista, depois do mesmo gênero e depois da biblioteca inteira em ordem aleatória. A playlist não muda. Repetir fila ou faixa tem prioridade."
+          nota="Ao fim da fila: mesmo artista, depois mesmo gênero, depois a biblioteca."
         >
           <Interruptor ligado={continuar} rotulo="Continuar tocando" onMudar={gravarContinuar} />
         </Linha>
@@ -771,9 +763,7 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
           titulo="Normalização de volume (ReplayGain)"
           nota={
             <>
-              Usa os valores de ReplayGain gravados nos arquivos para equilibrar o volume. "Por faixa" iguala todas as
-              músicas; "por álbum" mantém a diferença de volume entre as faixas de um mesmo álbum. Arquivos sem esses
-              valores são analisados pelo Skáld em segundo plano (o resultado fica só no banco; os arquivos não mudam).
+              Arquivos sem ReplayGain são analisados em segundo plano; os arquivos não mudam.
               {analise && normalizacao !== "desligada" && (
                 <>
                   <br />
@@ -799,7 +789,6 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         </Linha>
         <Linha
           titulo="Equalizador"
-          nota="Grave e agudo reforçam as pontas; bateria destaca o bumbo e a caixa; voz realça os médios; instrumental dá mais clareza e corpo; personalizado deixa você ajustar cada faixa de frequência. O volume é compensado para não distorcer. Vale na hora."
         >
           <select value={equalizador} aria-label="Equalizador" onChange={(e) => gravarEqualizador(e.target.value as Preset)}>
             {PRESETS.map(([valor, nome]) => (
@@ -813,22 +802,22 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         {!noAndroid && <SeletorSaida onErro={onErro} />}
       </Cartao>
 
-      <Cartao icone={Library} titulo="Biblioteca">
+      <Cartao titulo="Biblioteca">
         <Linha
           titulo={
             <>
               Músicas: <strong>{musicas === null ? "…" : musicas}</strong>
             </>
           }
-          nota="Importe pastas ou arquivos pelos botões do topo da biblioteca. Remover da biblioteca nunca apaga o arquivo."
+          nota="Remover da biblioteca nunca apaga o arquivo."
         />
         {ausentes > 0 && (
           <Linha
             titulo={`Músicas não encontradas (${ausentes})`}
             nota={
               confirmarAusentes
-                ? "Elas saem das playlists e das curtidas, e o histórico fica sem o vínculo com a música. Não dá para desfazer."
-                : "O arquivo dessas músicas sumiu do disco. Removê-las tira só o registro da biblioteca."
+                ? "Saem das playlists e das curtidas. Não dá para desfazer."
+                : "O arquivo sumiu do disco. Remover tira só o registro."
             }
           >
             {confirmarAusentes ? (
@@ -843,11 +832,10 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         )}
         <Linha
           titulo={`Pastas monitoradas (${pastas.length})`}
-          nota="Arquivos novos, movidos ou apagados nessas pastas são notados sozinhos. Ao importar uma pasta, ela passa a ser monitorada."
         />
         <Linha
           titulo="Podcasts"
-          nota="Importa uma pasta de episódios. Cada subpasta (ou a própria pasta) vira um programa, e os arquivos dela deixam de aparecer em Músicas. Nada é apagado nem movido."
+          nota="Cada subpasta vira um programa."
         >
           <button onClick={importarPodcasts} disabled={importandoPodcasts}>
             {importandoPodcasts ? "Importando…" : "Importar pasta de podcasts…"}
@@ -871,22 +859,22 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
         )}
       </Cartao>
 
-      <Cartao icone={Monitor} titulo="Sistema">
+      <Cartao titulo="Sistema">
         <Linha
           titulo="Fechar a janela envia para a bandeja"
-          nota="Mostra um ícone na bandeja com tocar/pausar, próxima, anterior e sair. Fechar a janela só a esconde e a música continua. Desligado, fechar a janela encerra o Skáld."
+          nota="Fechar a janela só a esconde e a música continua."
         >
           <Interruptor ligado={bandeja} rotulo="Fechar a janela envia para a bandeja" onMudar={gravarBandeja} />
         </Linha>
-        <Linha titulo="Iniciar com o sistema" nota="Abre o Skáld ao entrar na sessão. Com a bandeja ligada, ele começa escondido nela.">
+        <Linha titulo="Iniciar com o sistema" nota="Com a bandeja ligada, começa escondido.">
           <Interruptor ligado={autostart} rotulo="Iniciar com o sistema" onMudar={gravarAutostart} />
         </Linha>
-        <Linha titulo="Notificar ao trocar de música" nota="Só aparece quando a janela do Skáld não está em primeiro plano.">
+        <Linha titulo="Notificar ao trocar de música" nota="Só com a janela em segundo plano.">
           <Interruptor ligado={notificar} rotulo="Notificar ao trocar de música" onMudar={gravarNotificar} />
         </Linha>
         <Linha
           titulo="Teclas de mídia e controles do sistema"
-          nota={mpris ? `${mpris} Enquanto isso, o sistema não consegue controlar o Skáld; o resto funciona normalmente.` : undefined}
+          nota={mpris ? mpris : undefined}
         >
           <strong className={"cfg-estado" + (mpris === null ? " ok" : "")}>
             {mpris === undefined ? "…" : mpris === null ? "Ativos" : "Indisponíveis"}
@@ -896,10 +884,10 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
 
       <CartaoSincronizacao />
 
-      <Cartao icone={Database} titulo="Dados">
+      <Cartao titulo="Dados">
         <Linha
           titulo="Backup"
-          nota="O backup é um arquivo .db com a biblioteca, playlists, curtidas, histórico e configurações. Não inclui as músicas (elas continuam nas suas pastas) nem as capas guardadas só no Skáld."
+          nota="Biblioteca, playlists, histórico e configurações num .db. Não inclui as músicas."
         >
           <button onClick={exportarBackup}>Exportar…</button>
           <button onClick={restaurarBackup}>Restaurar…</button>
@@ -910,7 +898,6 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
               Cache de capas: <strong>{cache === null ? "…" : tamanho(cache)}</strong>
             </>
           }
-          nota="Miniaturas das grades e capas enviadas ao sistema. Nada nos arquivos de música muda."
         >
           <button onClick={limparCache} disabled={!cache}>
             Limpar
