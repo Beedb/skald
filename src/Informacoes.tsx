@@ -306,7 +306,7 @@ export default function Informacoes({
               {atual.tem_capa ? "Trocar a capa pela do Cover Art Archive" : "Usar esta capa (Cover Art Archive)"}
               {usarCapa && (
                 <span className="detalhe">
-                  {noArquivo ? " — embutida no arquivo" : " — guardada só no Skáld, o arquivo não muda"}
+                  {noArquivo ? ", embutida no arquivo" : ", guardada só no Skáld (o arquivo não muda)"}
                 </span>
               )}
             </span>

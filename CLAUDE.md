@@ -47,6 +47,7 @@ Skill `design-sem-cara-de-ia` (em `~/.claude/skills/`).
 - Liberar (não precisa tirar): ícones do `lucide-react`; Cinzel/Lora e os temas de `docs/temas.css` (são a identidade); o layout aprovado do redesenho (R1 a R5) só muda depois de perguntar.
 - Acrescentar a evitar: ícone de brilho (✦/Sparkles) em títulos; gradiente decorativo na lateral e nos cartões.
 - Alternativas preferidas: ponto médio (·) entre dados; textos curtos e diretos, sem travessão.
+- Feito também (2026-12-14, Linux): retrospectiva (tela e PNG) sem rótulos em caixa alta; licença no Descobrir como texto (sem pílula), o nome da licença CC é o link para ela; item sem faixas tocáveis não mostra botão de baixar; travessões tirados de Duplicados e Informações.
 
 ## Fora de escopo por enquanto
 
