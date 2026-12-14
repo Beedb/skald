@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useMenuMusica } from "./MenuMusica";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 export type MediaRow = {
   id: number;
@@ -12,6 +13,20 @@ export type MediaRow = {
   duration_ms: number | null;
   missing: boolean;
 };
+
+type Campo = "artista" | "titulo" | "album" | "adicionada" | "duracao" | "ano" | "escutas";
+type Ordem = { campo: Campo; invertida: boolean };
+
+/** Campos de ordenação; `natural` é o sentido sem inverter (as listas de A a Z sobem). */
+const CAMPOS: { campo: Campo; nome: string; natural: string; invertido: string }[] = [
+  { campo: "artista", nome: "Artista", natural: "A a Z", invertido: "Z a A" },
+  { campo: "titulo", nome: "Título", natural: "A a Z", invertido: "Z a A" },
+  { campo: "album", nome: "Álbum", natural: "A a Z", invertido: "Z a A" },
+  { campo: "adicionada", nome: "Adicionadas", natural: "mais recentes primeiro", invertido: "mais antigas primeiro" },
+  { campo: "duracao", nome: "Duração", natural: "mais curtas primeiro", invertido: "mais longas primeiro" },
+  { campo: "ano", nome: "Ano", natural: "mais novas primeiro", invertido: "mais antigas primeiro" },
+  { campo: "escutas", nome: "Mais tocadas", natural: "mais tocadas primeiro", invertido: "menos tocadas primeiro" },
+];
 
 const PAGINA = 500;
 const ALTURA_LINHA = 36;
@@ -58,6 +73,12 @@ export function BotaoCurtir({ curtida, onClick }: { curtida: boolean; onClick: (
   );
 }
 
+/** Sentido na tela: as de texto e duração sobem sem inverter; data, ano e escutas descem. */
+function seta(o: Ordem): "sobe" | "desce" {
+  const crescente = ["artista", "titulo", "album", "duracao"].includes(o.campo);
+  return crescente !== o.invertida ? "sobe" : "desce";
+}
+
 export default function Biblioteca({
   total,
   versao,
@@ -77,9 +98,27 @@ export default function Biblioteca({
   }, [visivel]);
   const paginas = useRef(new Map<number, MediaRow[]>());
   const pedidas = useRef(new Set<number>());
-  const chave = `${versao}\u0000${busca}`;
+  const [ordem, setOrdem] = useState<Ordem>({ campo: "artista", invertida: false });
+  const filtro = `${busca}\u0000${ordem.campo}\u0000${ordem.invertida}`;
+  const chave = `${versao}\u0000${filtro}`;
   const versaoAtual = useRef(chave);
-  const buscaAnterior = useRef(busca);
+  const filtroAnterior = useRef(filtro);
+
+  useEffect(() => {
+    invoke<Ordem>("library_sort")
+      .then(setOrdem)
+      .catch(() => {});
+  }, []);
+
+  function ordenar(nova: Ordem) {
+    invoke("set_library_sort", { ordem: nova })
+      .then(() => setOrdem(nova))
+      .catch(() => {});
+  }
+
+  /** Clique no título da coluna: ordena por ela; de novo, inverte. */
+  const porColuna = (campo: Campo) =>
+    ordenar(ordem.campo === campo ? { campo, invertida: !ordem.invertida } : { campo, invertida: false });
   const [, setTick] = useState(0);
   const abrirMenu = useMenuMusica();
   // Seleção múltipla: clique, Ctrl+clique (alterna) e Shift+clique (intervalo).
@@ -131,8 +170,8 @@ export default function Biblioteca({
 
   useEffect(() => {
     versaoAtual.current = chave;
-    if (buscaAnterior.current !== busca) {
-      buscaAnterior.current = busca;
+    if (filtroAnterior.current !== filtro) {
+      filtroAnterior.current = filtro;
       rolagem.current = 0;
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     }
@@ -163,6 +202,8 @@ export default function Biblioteca({
     }
   }, [primeira, ultima, chave]);
 
+  const atual = CAMPOS.find((c) => c.campo === ordem.campo) ?? CAMPOS[0];
+
   if (total === 0) {
     return (
       <p className="vazio">
@@ -175,12 +216,49 @@ export default function Biblioteca({
 
   return (
     <div className="biblioteca">
+      <div className="biblioteca-ordem">
+        <label>
+          Ordenar por
+          <select
+            value={ordem.campo}
+            onChange={(e) => ordenar({ campo: e.target.value as Campo, invertida: false })}
+          >
+            {CAMPOS.map((c) => (
+              <option key={c.campo} value={c.campo}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="link"
+          onClick={() => ordenar({ ...ordem, invertida: !ordem.invertida })}
+          title="Inverter a ordem"
+        >
+          {ordem.invertida ? atual.invertido : atual.natural}
+        </button>
+      </div>
       <div className="linha cabecalho" role="row">
         <span />
-        <span>Título</span>
-        <span>Artista</span>
-        <span>Álbum</span>
-        <span className="duracao">Duração</span>
+        {(
+          [
+            ["titulo", "Título", ""],
+            ["artista", "Artista", ""],
+            ["album", "Álbum", ""],
+            ["duracao", "Duração", " duracao"],
+          ] as [Campo, string, string][]
+        ).map(([campo, nome, classe]) => (
+          <button
+            key={campo}
+            className={"coluna-ordem" + classe + (ordem.campo === campo ? " ativa" : "")}
+            onClick={() => porColuna(campo)}
+            aria-sort={ordem.campo === campo ? (seta(ordem) === "sobe" ? "ascending" : "descending") : undefined}
+          >
+            {nome}
+            {ordem.campo === campo &&
+              (seta(ordem) === "sobe" ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />)}
+          </button>
+        ))}
       </div>
       <div
         ref={scrollRef}

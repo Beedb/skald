@@ -4,8 +4,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import {
-  AudioLines,
-  BookOpen,
   ChartColumn,
   ChevronDown,
   Compass,
@@ -20,14 +18,12 @@ import {
   Library,
   ListMusic,
   MicVocal,
-  Music,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
   PencilLine,
   Play,
   Plus,
-  Podcast,
   Settings,
   ListFilter,
   Tags,
@@ -57,6 +53,7 @@ type PastaPlaylists = { id: number; nome: string };
 
 export type Vista =
   | { tipo: "inicio" }
+  | { tipo: "bibliotecas" }
   | { tipo: "biblioteca" }
   | { tipo: "historico" }
   | { tipo: "estatisticas" }
@@ -367,18 +364,11 @@ export default function Lateral({ vista, playlists, onVista, onErro, onAviso, r,
 
       <div className="lateral-rolagem">
         {item(vista.tipo === "inicio", <House size={tam} />, "Início", () => onVista({ tipo: "inicio" }))}
-        {grupo("biblioteca", false, <Library size={tam} />, "Biblioteca", () => onVista({ tipo: "biblioteca" }))}
-        {grupos.biblioteca && (
-          <div className="subitens">
-            {item(vista.tipo === "biblioteca", <Music size={16} />, "Músicas", () => onVista({ tipo: "biblioteca" }))}
-            {item(vista.tipo === "podcasts" || vista.tipo === "programa", <Podcast size={16} />, "Podcasts", () =>
-              onVista({ tipo: "podcasts" }),
-            )}
-            {item(vista.tipo === "audiolivros" || vista.tipo === "livro", <BookOpen size={16} />, "Audiolivros", () =>
-              onVista({ tipo: "audiolivros" }),
-            )}
-            {item(false, <AudioLines size={16} />, "Outros áudios", () => {}, { desativado: true, dica: "Em breve" })}
-          </div>
+        {item(
+          ["bibliotecas", "biblioteca", "podcasts", "programa", "audiolivros", "livro"].includes(vista.tipo),
+          <Library size={tam} />,
+          "Biblioteca",
+          () => onVista({ tipo: "bibliotecas" }),
         )}
         {item(vista.tipo === "albuns" || vista.tipo === "album", <Disc3 size={tam} />, "Álbuns", () =>
           onVista({ tipo: "albuns" }),

@@ -28,8 +28,9 @@ Para ver ou parar de vigiar uma pasta, clique em **Pastas monitoradas** no topo,
 A barra lateral (no celular, o botão ☰) tem:
 
 - **Início**: saudação, seus mixes, tocadas recentemente, playlists e álbuns adicionados recentemente, e "Continuar ouvindo" dos podcasts.
-- **Biblioteca → Músicas**: a lista de todas as músicas, que dá para ordenar clicando nos títulos das colunas.
-- **Podcasts**, **Álbuns**, **Artistas**, **Histórico**, **Estatísticas**, **Completar informações**.
+- **Biblioteca**: escolha entre **Música**, **Podcasts** e **Audiolivros** (cada uma mostra quantos itens tem e o tempo total).
+- **Música**: a lista de todas as músicas. Clique no título de uma coluna para ordenar por ela (de novo, inverte) ou use **Ordenar por** para outras ordens: artista, título, álbum, adicionadas, duração, ano e mais tocadas. A ordem escolhida fica guardada e vale também para a fila quando você toca uma música da lista.
+- **Álbuns**, **Artistas**, **Histórico**, **Estatísticas**, **Completar informações**.
 - **Playlists**: Curtidas e as suas.
 - **Configurações**.
 

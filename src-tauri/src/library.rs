@@ -1,7 +1,7 @@
 use rusqlite::{Connection, OptionalExtension, params_from_iter};
 
 use crate::search;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Separador de pastas nos caminhos gravados em `media.path`, como literal SQL.
 #[cfg(windows)]
@@ -25,14 +25,66 @@ pub struct MediaRow {
     pub missing: bool,
 }
 
-/// Ordem da biblioteca: artista do álbum, álbum, disco, faixa, título; campos vazios no fim.
-const ORDEM: &str = "ORDER BY COALESCE(album_artist, artist) IS NULL, COALESCE(album_artist, artist) COLLATE NOCASE,
-                  album IS NULL, album COLLATE NOCASE, disc_number, track_number, title COLLATE NOCASE, id";
+/// Campo pelo qual a lista de músicas é ordenada.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Campo {
+    /// Artista do álbum, álbum, disco, faixa, título.
+    #[default]
+    Artista,
+    Titulo,
+    Album,
+    /// Data em que entrou na biblioteca (mais recentes primeiro).
+    Adicionada,
+    Duracao,
+    /// Ano (mais recentes primeiro).
+    Ano,
+    /// Escutas que contaram no histórico (mais tocadas primeiro).
+    Escutas,
+}
+
+/// Ordem da biblioteca: campo e sentido (`invertida` troca o sentido natural do campo).
+/// Campos vazios ficam sempre no fim.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ordem {
+    pub campo: Campo,
+    #[serde(default)]
+    pub invertida: bool,
+}
+
+impl Ordem {
+    fn sql(self) -> String {
+        let natural_crescente = matches!(self.campo, Campo::Artista | Campo::Titulo | Campo::Album | Campo::Duracao);
+        let d = if natural_crescente != self.invertida { "ASC" } else { "DESC" };
+        let artista = "COALESCE(album_artist, artist)";
+        let corpo = match self.campo {
+            Campo::Artista => format!(
+                "{artista} IS NULL, {artista} COLLATE NOCASE {d}, album IS NULL, album COLLATE NOCASE {d},
+                 disc_number, track_number, title COLLATE NOCASE, id"
+            ),
+            Campo::Titulo => format!("title IS NULL, title COLLATE NOCASE {d}, artist COLLATE NOCASE, id"),
+            Campo::Album => format!(
+                "album IS NULL, album COLLATE NOCASE {d}, {artista} COLLATE NOCASE, disc_number, track_number,
+                 title COLLATE NOCASE, id"
+            ),
+            Campo::Adicionada => format!("added_at {d}, id {d}"),
+            Campo::Duracao => format!("duration_ms IS NULL, duration_ms {d}, id"),
+            Campo::Ano => format!(
+                "year IS NULL, year {d}, {artista} COLLATE NOCASE, album COLLATE NOCASE, disc_number, track_number, id"
+            ),
+            Campo::Escutas => format!(
+                "(SELECT COUNT(*) FROM play_history h WHERE h.media_id = media.id AND h.counted = 1) {d},
+                 title COLLATE NOCASE, id"
+            ),
+        };
+        format!("ORDER BY {corpo}")
+    }
+}
 
 /// Todos os ids de músicas (filtrados pela busca) na ordem da biblioteca: contexto da fila.
-pub fn ids_em_ordem(conn: &Connection, busca: &str) -> rusqlite::Result<Vec<i64>> {
+pub fn ids_em_ordem(conn: &Connection, busca: &str, ordem: Ordem) -> rusqlite::Result<Vec<i64>> {
     let (cond, termos) = search::filtro(busca);
-    let mut stmt = conn.prepare_cached(&format!("SELECT id FROM media WHERE category = 'music' AND {cond} {ORDEM}"))?;
+    let mut stmt = conn.prepare_cached(&format!("SELECT id FROM media WHERE category = 'music' AND {cond} {}", ordem.sql()))?;
     let ids = stmt.query_map(params_from_iter(termos), |r| r.get(0))?;
     ids.collect()
 }
@@ -42,6 +94,59 @@ pub fn contar(conn: &Connection, busca: &str) -> rusqlite::Result<i64> {
     let (cond, termos) = search::filtro(busca);
     conn.prepare_cached(&format!("SELECT COUNT(*) FROM media WHERE category = 'music' AND {cond}"))?
         .query_row(params_from_iter(termos), |r| r.get(0))
+}
+
+/// Uma biblioteca (Música, Podcasts, Audiolivros) no seletor: quantos itens, duração somada
+/// e algumas músicas para as capas.
+#[derive(Debug, Serialize)]
+pub struct ResumoBiblioteca {
+    pub categoria: &'static str,
+    /// Músicas, programas ou livros.
+    pub itens: i64,
+    pub duracao_ms: i64,
+    pub capas: Vec<i64>,
+}
+
+pub fn resumo_bibliotecas(conn: &Connection) -> rusqlite::Result<Vec<ResumoBiblioteca>> {
+    let duracao = |cat: &str| -> rusqlite::Result<i64> {
+        conn.query_row("SELECT COALESCE(SUM(duration_ms), 0) FROM media WHERE category = ?1", [cat], |r| r.get(0))
+    };
+    let contar = |sql: &str| -> rusqlite::Result<i64> { conn.query_row(sql, [], |r| r.get(0)) };
+    let capas = |sql: &str| -> rusqlite::Result<Vec<i64>> {
+        let mut stmt = conn.prepare(sql)?;
+        let ids = stmt.query_map([], |r| r.get(0))?;
+        ids.collect()
+    };
+    Ok(vec![
+        ResumoBiblioteca {
+            categoria: "music",
+            itens: contar("SELECT COUNT(*) FROM media WHERE category = 'music'")?,
+            duracao_ms: duracao("music")?,
+            // Uma faixa por álbum, dos que entraram por último.
+            capas: capas(
+                "SELECT MIN(id) FROM media WHERE category = 'music' AND missing = 0
+                 GROUP BY album COLLATE NOCASE ORDER BY MAX(added_at) DESC LIMIT 12",
+            )?,
+        },
+        ResumoBiblioteca {
+            categoria: "podcast",
+            itens: contar("SELECT COUNT(*) FROM podcast_show")?,
+            duracao_ms: duracao("podcast")?,
+            capas: capas(
+                "SELECT MIN(media_id) FROM podcast_episode WHERE media_id IS NOT NULL
+                 GROUP BY show_id ORDER BY MAX(publicado_em) DESC LIMIT 12",
+            )?,
+        },
+        ResumoBiblioteca {
+            categoria: "audiobook",
+            itens: contar("SELECT COUNT(*) FROM audiolivro")?,
+            duracao_ms: duracao("audiobook")?,
+            capas: capas(
+                "SELECT MIN(id) FROM media WHERE category = 'audiobook' AND missing = 0
+                 GROUP BY album COLLATE NOCASE ORDER BY MAX(added_at) DESC LIMIT 12",
+            )?,
+        },
+    ])
 }
 
 /// Várias músicas por id, na ordem pedida (ids inexistentes são ignorados).
@@ -58,11 +163,18 @@ pub fn obter_varios(conn: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<Medi
 
 /// Uma página da biblioteca (só músicas), em ordem estável para a lista virtualizada.
 /// Campos vazios vão para o fim de cada grupo.
-pub fn list_media(conn: &Connection, offset: u32, limit: u32, busca: &str) -> rusqlite::Result<Vec<MediaRow>> {
+pub fn list_media(
+    conn: &Connection,
+    offset: u32,
+    limit: u32,
+    busca: &str,
+    ordem: Ordem,
+) -> rusqlite::Result<Vec<MediaRow>> {
     let (cond, termos) = search::filtro(busca);
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT id, title, artist, album, duration_ms, missing
-         FROM media WHERE category = 'music' AND {cond} {ORDEM} LIMIT ? OFFSET ?"
+         FROM media WHERE category = 'music' AND {cond} {} LIMIT ? OFFSET ?",
+        ordem.sql()
     ))?;
     use rusqlite::types::Value;
     let valores = termos
@@ -176,13 +288,13 @@ mod testes {
         let mut conn = conn;
         crate::search::preencher_pendentes(&mut conn).unwrap();
         let achar = |busca: &str| -> Vec<String> {
-            list_media(&conn, 0, 10, busca).unwrap().into_iter().map(|m| m.title.unwrap()).collect()
+            list_media(&conn, 0, 10, busca, Ordem::default()).unwrap().into_iter().map(|m| m.title.unwrap()).collect()
         };
-        let todas: Vec<_> = list_media(&conn, 0, 10, "").unwrap().into_iter().map(|m| m.title.unwrap()).collect();
+        let todas: Vec<_> = list_media(&conn, 0, 10, "", Ordem::default()).unwrap().into_iter().map(|m| m.title.unwrap()).collect();
         assert_eq!(todas, ["Faixa 1", "Faixa 2", "Outra", "Sem artista"]);
-        let pag: Vec<_> = list_media(&conn, 1, 2, "").unwrap().into_iter().map(|m| m.title.unwrap()).collect();
+        let pag: Vec<_> = list_media(&conn, 1, 2, "", Ordem::default()).unwrap().into_iter().map(|m| m.title.unwrap()).collect();
         assert_eq!(pag, ["Faixa 2", "Outra"]);
-        let ids = ids_em_ordem(&conn, "").unwrap();
+        let ids = ids_em_ordem(&conn, "", Ordem::default()).unwrap();
         let titulos: Vec<_> = obter_varios(&conn, &ids).unwrap().into_iter().map(|m| m.title.unwrap()).collect();
         assert_eq!(titulos, todas);
 
@@ -194,7 +306,31 @@ mod testes {
         assert!(achar("inexistente").is_empty());
         assert_eq!(contar(&conn, "ani").unwrap(), 2);
         assert_eq!(contar(&conn, "").unwrap(), 4);
-        assert_eq!(ids_em_ordem(&conn, "banda").unwrap().len(), 1);
+        assert_eq!(ids_em_ordem(&conn, "banda", Ordem::default()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn outras_ordens() {
+        let conn = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO media (id, path, title, artist, duration_ms, year, added_at) VALUES
+             (1, '/1', 'Beta', 'Z', 300, 1999, 10),
+             (2, '/2', 'alfa', 'A', 100, NULL, 30),
+             (3, '/3', NULL, 'M', NULL, 2020, 20);
+             INSERT INTO play_history (media_id, started_at, counted) VALUES (3, 0, 1), (3, 1, 1), (1, 2, 1), (2, 3, 0);",
+        )
+        .unwrap();
+        let ids = |campo: Campo, invertida: bool| ids_em_ordem(&conn, "", Ordem { campo, invertida }).unwrap();
+        assert_eq!(ids(Campo::Titulo, false), [2, 1, 3]);
+        // Vazio fica no fim também invertido.
+        assert_eq!(ids(Campo::Titulo, true), [1, 2, 3]);
+        assert_eq!(ids(Campo::Adicionada, false), [2, 3, 1]);
+        assert_eq!(ids(Campo::Duracao, false), [2, 1, 3]);
+        assert_eq!(ids(Campo::Ano, false), [3, 1, 2]);
+        assert_eq!(ids(Campo::Escutas, false), [3, 1, 2]);
+        assert_eq!(ids(Campo::Escutas, true), [2, 1, 3]);
+        let resumo = resumo_bibliotecas(&conn).unwrap();
+        assert_eq!((resumo[0].itens, resumo[0].duracao_ms), (3, 400));
     }
 
     #[test]
