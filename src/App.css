@@ -206,13 +206,6 @@ body {
   min-width: 0;
 }
 
-.pl-tipo {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  opacity: 0.6;
-}
-
 .pl-titulos h2 {
   margin: 0;
   font-size: 1.8rem;
@@ -1973,9 +1966,7 @@ button.primario {
   box-sizing: border-box;
   /* Celular: afasta das barras do sistema (variáveis gravadas por src/android.ts). */
   padding: var(--seguro-topo, 0px) var(--seguro-direita, 0px) var(--seguro-base, 0px) var(--seguro-esquerda, 0px);
-  background:
-    radial-gradient(ellipse at 15% 0%, color-mix(in srgb, var(--acento) 9%, transparent), transparent 55%),
-    var(--fundo);
+  background: var(--fundo);
 }
 
 .conteudo {
@@ -2795,7 +2786,6 @@ input[type="range"].trilha:disabled {
   /* Sem capa (ou cores dinâmicas desligadas), --capa é transparente: fica o fundo do tema. */
   background:
     radial-gradient(ellipse at 30% 20%, color-mix(in srgb, var(--capa) 30%, transparent), transparent 65%),
-    radial-gradient(ellipse at 80% 100%, color-mix(in srgb, var(--acento) 14%, transparent), transparent 60%),
     var(--fundo);
 }
 

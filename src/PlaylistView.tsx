@@ -177,7 +177,6 @@ export default function PlaylistView({ playlist, versao, tocandoId, onExcluida, 
       <header className="pl-cabecalho">
         <Capa src={capa} className="capa-playlist" />
         <div className="pl-titulos">
-          <span className="pl-tipo">{fixa ? "Playlist fixa" : "Playlist"}</span>
           {renomeando ? (
             <input
               className="pl-renomear"
