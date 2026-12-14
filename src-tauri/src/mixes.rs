@@ -124,12 +124,11 @@ pub fn listar(conn: &Connection) -> rusqlite::Result<Vec<Mix>> {
     let mut out = Vec::new();
     if linhas.len() >= MINIMO {
         let todas: Vec<&Linha> = linhas.iter().collect();
-        let ouviu = linhas.iter().any(|l| l.escutas > 0);
         out.push(Mix {
             tipo: Tipo::Geral,
             valor: None,
             nome: "Mix de músicas".into(),
-            descricao: if ouviu { "Com base no que você ouve".into() } else { "Uma seleção da sua biblioteca".into() },
+            descricao: "Toda a biblioteca".into(),
             musicas: linhas.len().min(TAMANHO),
             capas: capas(&todas),
         });
@@ -208,7 +207,7 @@ mod testes {
         let m = listar(&conn).unwrap();
         let nomes: Vec<_> = m.iter().map(|x| x.nome.as_str()).collect();
         assert_eq!(nomes, ["Mix de músicas", "Mix de Jazz", "Mix de Rock"]);
-        assert_eq!(m[0].descricao, "Com base no que você ouve");
+        assert_eq!(m[0].descricao, "Toda a biblioteca");
         assert_eq!(m[2].musicas, 6);
         assert_eq!(m[1].capas[0], 7);
         assert!(m[1].capas.len() <= 3, "um por álbum");

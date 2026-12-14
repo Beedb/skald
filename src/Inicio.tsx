@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowRight, Play, Sparkle } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
 import Capa from "./Capa";
 import { estadoEpisodio, type Episodio } from "./Podcasts";
 import { estadoLivro, type Livro } from "./Audiolivros";
@@ -21,13 +21,12 @@ type Mix = {
 };
 type DadosInicio = { albuns_recentes: Album[]; tocadas_recentes: Musica[]; mixes: Mix[] };
 
-/** Título de seção com o ✦ e, opcionalmente, um "Ver tudo". */
+/** Título de seção com, opcionalmente, um "Ver tudo". */
 function Secao({ titulo, onVerTudo, children }: { titulo: string; onVerTudo?: () => void; children: ReactNode }) {
   return (
     <section className="secao-inicio">
       <div className="secao-topo">
         <h3>
-          <Sparkle size={14} className="estrela" aria-hidden="true" />
           {titulo}
         </h3>
         {onVerTudo && (
@@ -58,11 +57,6 @@ function CartaoMix({ mix, onTocar }: { mix: Mix; onTocar: () => void }) {
       </span>
     </button>
   );
-}
-
-function saudacao() {
-  const h = new Date().getHours();
-  return h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
 function CartaoPlaylist({ p, onAbrir, onTocar }: { p: PlaylistResumo; onAbrir: () => void; onTocar: () => void }) {
@@ -161,13 +155,11 @@ export default function Inicio({
     <div className="inicio colecao-rolagem">
       <header className="inicio-topo">
         <h1>
-          <Sparkle size={20} className="estrela" aria-hidden="true" />
           Início
         </h1>
         <p className="detalhe">
-          {saudacao()} · {totalMusicas} {totalMusicas === 1 ? "música" : "músicas"} na biblioteca ·{" "}
           <button className="link" onClick={onBiblioteca}>
-            ver todas
+            {totalMusicas} {totalMusicas === 1 ? "música" : "músicas"}
           </button>
         </p>
       </header>

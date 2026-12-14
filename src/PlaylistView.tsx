@@ -9,7 +9,7 @@ import type { PlaylistResumo } from "./Lateral";
 import { useMenuMusica } from "./MenuMusica";
 import AdicionarMusicas from "./AdicionarMusicas";
 import EditorInteligente from "./EditorInteligente";
-import { EllipsisVertical, Play, Plus, Sparkles } from "lucide-react";
+import { EllipsisVertical, Play, Plus, ListFilter } from "lucide-react";
 
 type Item = MediaRow & { item_id: number };
 type Ordem = "personalizada" | "titulo" | "artista";
@@ -211,7 +211,7 @@ export default function PlaylistView({ playlist, versao, tocandoId, onExcluida, 
             </button>
             {inteligente ? (
               <button onClick={() => setEditandoRegras(true)} title="As músicas desta playlist vêm de regras">
-                <Sparkles size={15} aria-hidden="true" /> Editar regras
+                <ListFilter size={15} aria-hidden="true" /> Editar regras
               </button>
             ) : (
               <button onClick={() => setAdicionando(true)}>
