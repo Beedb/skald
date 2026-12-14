@@ -1268,9 +1268,8 @@ body {
 }
 
 .rt-marca {
-  font-size: 0.85rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--fonte-marca);
+  font-size: 1rem;
   color: var(--acento);
 }
 
@@ -1297,9 +1296,8 @@ body {
 
 .rt-bloco h3 {
   margin: 0 0 0.3rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--fraco);
 }
 
@@ -4124,19 +4122,12 @@ button.perigo {
 }
 .chip-licenca {
   flex: none;
-  padding: 0.1rem 0.5rem;
-  border: 1px solid var(--borda);
-  border-radius: 999px;
   color: var(--fraco);
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 .chip-licenca.livre {
-  border-color: var(--acento);
   color: var(--acento);
-}
-.chip-licenca.sem {
-  border-style: dashed;
 }
 .mais-descobrir {
   display: block;

@@ -127,7 +127,7 @@ function lista(
   const altura = CAB_LISTA + itens.length * linha + 16;
   if (!desenhar) return altura;
   retangulo(ctx, x, y, COL, altura, 14, COR.bloco);
-  texto(ctx, titulo.toUpperCase(), x + 24, y + 38, COL - 48, 18, COR.rotulo, 600);
+  texto(ctx, titulo, x + 24, y + 38, COL - 48, 20, COR.rotulo, 600);
   itens.forEach((it, i) => {
     const ly = y + CAB_LISTA + i * linha;
     texto(ctx, String(i + 1), x + 24, ly + linha / 2 + 8, 30, 22, COR.marca, 700);
@@ -181,7 +181,7 @@ export async function gerarPng(d: DadosRetro): Promise<string> {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textBaseline = "alphabetic";
 
-  texto(ctx, "SKÁLD · RETROSPECTIVA", M, M + 20, L - 2 * M, 20, COR.marca, 600);
+  texto(ctx, "Skáld · Retrospectiva", M, M + 20, L - 2 * M, 22, COR.marca, 600);
   texto(ctx, d.titulo, M, M + 96, L - 2 * M, 64, COR.texto, 800);
 
   // Destaques em grade de 2 colunas.
@@ -198,19 +198,19 @@ export async function gerarPng(d: DadosRetro): Promise<string> {
       retangulo(ctx, x, y, COL, DEST, 14, COR.bloco);
       capa(ctx, imgDominante, x + 24, y + 24, DEST - 48);
       const tx = x + DEST;
-      texto(ctx, "ARTISTA DOMINANTE", tx, y + 50, COL - DEST - 24, 16, COR.rotulo, 600);
+      texto(ctx, "Artista dominante", tx, y + 50, COL - DEST - 24, 18, COR.rotulo, 600);
       texto(ctx, dom.nome, tx, y + 92, COL - DEST - 24, 30, COR.texto, 700);
       texto(ctx, dom.detalhe, tx, y + 126, COL - DEST - 24, 20, COR.suave);
     });
   }
   for (const [rotulo, b] of [
-    ["MÚSICA MAIS REPETIDA", d.repetida && { nome: d.repetida.titulo, detalhe: d.repetida.detalhe }],
-    ["GÊNERO PREDOMINANTE", d.genero],
+    ["Música mais repetida", d.repetida && { nome: d.repetida.titulo, detalhe: d.repetida.detalhe }],
+    ["Gênero predominante", d.genero],
   ] as const) {
     if (!b) continue;
     blocos.push((x, y) => {
       retangulo(ctx, x, y, COL, DEST, 14, COR.bloco);
-      texto(ctx, rotulo, x + 28, y + 50, COL - 56, 16, COR.rotulo, 600);
+      texto(ctx, rotulo, x + 28, y + 50, COL - 56, 18, COR.rotulo, 600);
       texto(ctx, b.nome, x + 28, y + 92, COL - 56, 30, COR.texto, 700);
       texto(ctx, b.detalhe, x + 28, y + 126, COL - 56, 20, COR.suave);
     });

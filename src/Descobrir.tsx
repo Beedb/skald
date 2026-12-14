@@ -410,12 +410,13 @@ function ItemView({
               <h2>{item.titulo}</h2>
               {item.criador && <p className="detalhe">{item.criador}</p>}
               <p className="detalhe">
-                {[item.data, `${item.faixas.length} ${item.faixas.length === 1 ? "faixa" : "faixas"}`]
+                {[item.data, item.faixas.length > 0 && `${item.faixas.length} ${item.faixas.length === 1 ? "faixa" : "faixas"}`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
               <div className="acoes-album">
                 {!item.restrito &&
+                  item.faixas.length > 0 &&
                   (baixando ? (
                     <button onClick={() => invoke("discover_download_cancel", { id }).catch(() => {})}>
                       <X size={14} aria-hidden="true" />
@@ -431,11 +432,12 @@ function ItemView({
                           : `Baixar o resto (${paraBaixar.length})`}
                     </button>
                   ))}
-                <ChipLicenca l={item.licenca} />
-                {item.licenca.url && item.licenca.url.includes("creativecommons.org/") && (
-                  <button className="link" onClick={() => abrir(item.licenca.url!)}>
-                    Ver a licença
+                {item.licenca.url && item.licenca.url.includes("creativecommons.org/") ? (
+                  <button className="link" title="Ver a licença" onClick={() => abrir(item.licenca.url!)}>
+                    {item.licenca.nome}
                   </button>
+                ) : (
+                  item.licenca.tipo !== "nao_informada" && <ChipLicenca l={item.licenca} />
                 )}
                 <button onClick={() => abrir(item.pagina_url)}>
                   <ExternalLink size={14} aria-hidden="true" />

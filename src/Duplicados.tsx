@@ -90,7 +90,7 @@ export default function Duplicados({ versao, onErro }: { versao: number; onErro:
           {grupos.map((g) => (
             <li key={g.hash} className="grupo-duplicados">
               <div className="caminhos">
-                <strong>{[g.musicas[0].title, g.musicas[0].artist].filter(Boolean).join(" — ") || "Sem título"}</strong>
+                <strong>{[g.musicas[0].title, g.musicas[0].artist].filter(Boolean).join(" · ") || "Sem título"}</strong>
                 {g.musicas.map((m) => {
                   const { pasta, arquivo } = separar(m.path);
                   const outras = g.musicas.length - 1;

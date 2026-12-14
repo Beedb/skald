@@ -17,8 +17,8 @@ Clique num resultado para ver as faixas. Se você trocar de tela, a busca contin
 Cada item mostra a sua licença, e ela muda de item para item:
 
 - **Domínio público**: pode usar à vontade.
-- **CC BY…**: Creative Commons. Passe o mouse para ver se ela permite uso comercial e obras derivadas. **Ver a licença** abre o texto completo.
-- **Licença não informada** (borda tracejada): quem publicou não disse a licença. Confira na **Página no Archive** antes de usar a música para algo além de ouvir.
+- **CC BY…**: Creative Commons. Na lista, passe o mouse sobre o nome para ver se ela permite uso comercial e obras derivadas. No item, clique no nome da licença para abrir o texto completo.
+- **Licença não informada**: quem publicou não disse a licença. Confira na **Página no Archive** antes de usar a música para algo além de ouvir.
 
 A licença fica guardada com a música baixada: aparece no player completo, na aba **Sobre** (linhas "Origem" e "Licença").
 
