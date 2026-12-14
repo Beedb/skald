@@ -41,6 +41,13 @@ Reprodutor de áudio desktop para Linux, focado em arquivos locais e offline. Pl
 - Nunca escrever cor fixa no código; sempre `var(--...)`.
 - Tema padrão: carmesim (preto com vermelho; brasa e os demais seguem em Aparência). Fontes locais via `@fontsource` (`--fonte-marca` Cinzel, `--fonte-titulo` Lora); ícones de `lucide-react`.
 
+## Design sem cara de IA: ajustes
+
+Skill `design-sem-cara-de-ia` (em `~/.claude/skills/`).
+- Liberar (não precisa tirar): ícones do `lucide-react`; Cinzel/Lora e os temas de `docs/temas.css` (são a identidade); o layout aprovado do redesenho (R1 a R5) só muda depois de perguntar.
+- Acrescentar a evitar: ícone de brilho (✦/Sparkles) em títulos; gradiente decorativo na lateral e nos cartões.
+- Alternativas preferidas: ponto médio (·) entre dados; textos curtos e diretos, sem travessão.
+
 ## Fora de escopo por enquanto
 
 Atalhos personalizáveis e ícones pixel art. (Pastas de playlists, playlists inteligentes, importar M3U, seletor de saída, equalizador manual e audiolivros: Fase 12.)
