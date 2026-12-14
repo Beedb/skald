@@ -892,7 +892,33 @@ fn list_media(
     busca: Option<String>,
 ) -> Result<Vec<library::MediaRow>, String> {
     let conn = db.0.lock().map_err(erro_db)?;
-    library::list_media(&conn, offset, limit.min(2000), busca.as_deref().unwrap_or("")).map_err(|e| e.to_string())
+    let ordem = settings::ordem_biblioteca(&conn).map_err(|e| e.to_string())?;
+    library::list_media(&conn, offset, limit.min(2000), busca.as_deref().unwrap_or(""), ordem).map_err(|e| e.to_string())
+}
+
+/// Ids das músicas (filtradas pela busca) na ordem escolhida para a lista.
+fn ids_da_biblioteca(conn: &rusqlite::Connection, busca: &str) -> Result<Vec<i64>, String> {
+    let ordem = settings::ordem_biblioteca(conn).map_err(|e| e.to_string())?;
+    library::ids_em_ordem(conn, busca, ordem).map_err(|e| e.to_string())
+}
+
+/// Música, Podcasts e Audiolivros para o seletor de bibliotecas.
+#[tauri::command]
+fn library_overview(db: State<db::Db>) -> Result<Vec<library::ResumoBiblioteca>, String> {
+    let conn = db.0.lock().map_err(erro_db)?;
+    library::resumo_bibliotecas(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn library_sort(db: State<db::Db>) -> Result<library::Ordem, String> {
+    let conn = db.0.lock().map_err(erro_db)?;
+    settings::ordem_biblioteca(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_library_sort(db: State<db::Db>, ordem: library::Ordem) -> Result<(), String> {
+    let conn = db.0.lock().map_err(erro_db)?;
+    settings::definir_ordem_biblioteca(&conn, ordem).map_err(|e| e.to_string())
 }
 
 /// Total de músicas que a busca encontra (sem busca: a biblioteca toda).
@@ -924,7 +950,7 @@ fn incluir_novas(app: &Ctx, origem: Origem) -> Result<(), String> {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
         match origem {
-            Origem::Biblioteca => library::ids_em_ordem(&conn, "").map_err(|e| e.to_string())?,
+            Origem::Biblioteca => ids_da_biblioteca(&conn, "")?,
             Origem::Playlist(id, ordem) => playlists::itens(&conn, id, ordem)?.into_iter().map(|i| i.media.id).collect(),
         }
     };
@@ -1363,7 +1389,7 @@ fn play_media(app: AppHandle, fila: State<FilaState>, id: i64, busca: Option<Str
     let ids = {
         let db = app.state::<db::Db>();
         let conn = db.0.lock().map_err(erro_db)?;
-        library::ids_em_ordem(&conn, busca.as_deref().unwrap_or("")).map_err(|e| e.to_string())?
+        ids_da_biblioteca(&conn, busca.as_deref().unwrap_or(""))?
     };
     fila.0.lock().map_err(erro_db)?.tocar_do_contexto(ids, id);
     let busca_vazia = busca.as_deref().unwrap_or("").trim().is_empty();
@@ -2555,7 +2581,7 @@ async fn cache_clear() -> Result<u64, String> {
 #[tauri::command]
 fn media_ids_range(db: State<db::Db>, busca: Option<String>, de: usize, ate: usize) -> Result<Vec<i64>, String> {
     let conn = db.0.lock().map_err(erro_db)?;
-    let ids = library::ids_em_ordem(&conn, busca.as_deref().unwrap_or("")).map_err(|e| e.to_string())?;
+    let ids = ids_da_biblioteca(&conn, busca.as_deref().unwrap_or(""))?;
     let (a, b) = (de.min(ate), de.max(ate).saturating_add(1).min(ids.len()));
     Ok(ids.get(a..b).map(<[i64]>::to_vec).unwrap_or_default())
 }
@@ -3537,6 +3563,9 @@ pub fn run() {
             unwatch_folder,
             list_media,
             count_media,
+            library_sort,
+            library_overview,
+            set_library_sort,
             play_media,
             next_track,
             set_shuffle,

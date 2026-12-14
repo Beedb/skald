@@ -16,6 +16,7 @@ import Duplicados from "./Duplicados";
 import { Albuns, AlbumView, Artistas, ArtistaView } from "./Colecao";
 import Inicio from "./Inicio";
 import Podcasts, { ProgramaView } from "./Podcasts";
+import Bibliotecas from "./Bibliotecas";
 import Descobrir from "./Descobrir";
 import Audiolivros, { LivroView } from "./Audiolivros";
 import { esquecerMiniatura, miniatura } from "./Capa";
@@ -525,6 +526,17 @@ function App() {
                 versao={versaoHistorico}
                 onErro={setErro}
                 onTocar={(id) => invoke("play_media", { id, busca: "" }).catch((e) => mostrarErro(String(e)))}
+              />
+            </div>
+          )}
+          {vista.tipo === "bibliotecas" && (
+            <div className="area">
+              <Bibliotecas
+                versao={versao + versaoPodcasts}
+                onAbrir={(c) =>
+                  setVista({ tipo: c === "music" ? "biblioteca" : c === "podcast" ? "podcasts" : "audiolivros" })
+                }
+                onErro={setErro}
               />
             </div>
           )}

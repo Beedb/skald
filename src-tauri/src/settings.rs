@@ -22,6 +22,7 @@ const SYNC_ENVIAR: &str = "sync_enviar";
 const SYNC_PASTA: &str = "sync_pasta";
 const PODCAST_VELOCIDADE: &str = "podcast_velocidade";
 const SAIDA: &str = "saida_audio";
+const ORDEM_BIBLIOTECA: &str = "ordem_biblioteca";
 /// Tema padrão do Skáld (docs/temas.css).
 const TEMA_PADRAO: &str = "carmesim";
 /// Crossfade padrão: ligado, 5 s (desligado entre faixas do mesmo álbum).
@@ -147,6 +148,15 @@ pub enum TemporizadorSalvo {
 }
 
 /// Saída de áudio escolhida (`saida::Saida::chave`); `None` = padrão do sistema.
+/// Ordem da lista de músicas (JSON); sem valor ou inválido: a padrão (por artista).
+pub fn ordem_biblioteca(conn: &Connection) -> rusqlite::Result<crate::library::Ordem> {
+    Ok(ler(conn, ORDEM_BIBLIOTECA)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
+}
+
+pub fn definir_ordem_biblioteca(conn: &Connection, ordem: crate::library::Ordem) -> rusqlite::Result<()> {
+    gravar(conn, ORDEM_BIBLIOTECA, &serde_json::to_string(&ordem).unwrap_or_default())
+}
+
 pub fn saida(conn: &Connection) -> rusqlite::Result<Option<String>> {
     Ok(ler(conn, SAIDA)?.filter(|v| !v.is_empty()))
 }
