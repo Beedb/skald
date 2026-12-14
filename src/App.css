@@ -322,9 +322,8 @@ body {
 
 .painel-fila h3 {
   margin: 1rem 0 0.25rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.9rem;
+  font-weight: 600;
   opacity: 0.6;
 }
 
@@ -1102,9 +1101,8 @@ body {
 
 .ranking h3 {
   margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.9rem;
+  font-weight: 600;
   opacity: 0.6;
 }
 
@@ -1861,9 +1859,8 @@ button.primario {
 
 .modal h3 {
   margin: 1rem 0 0.4rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--fraco);
 }
 
@@ -2711,14 +2708,12 @@ input[type="range"].trilha:disabled {
   font-size: 2.2rem;
 }
 
-/* Escurece embaixo para o texto e tinge com o acento. */
+/* Escurece embaixo para o texto. */
 .cartao-mix::after {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--fundo) 92%, transparent) 100%),
-    color-mix(in srgb, var(--acento) 16%, transparent);
+  background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--fundo) 92%, transparent) 100%);
   mix-blend-mode: normal;
 }
 
@@ -2967,23 +2962,24 @@ input[type="range"].trilha:disabled {
   padding-left: 0;
 }
 
+/* Abas com a ativa sublinhada no acento. */
 .abas {
   display: flex;
-  gap: 0.2rem;
-  padding: 0.2rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fundo) 60%, transparent);
+  gap: 0.8rem;
+  border-bottom: 1px solid var(--linha);
 }
 
 .abas button {
   flex: 1;
-  padding: 0.35rem 0.6rem;
+  margin-bottom: -1px;
+  padding: 0.45rem 0.2rem;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--fraco);
   background: none;
   border: none;
-  border-radius: 999px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   cursor: pointer;
 }
 
@@ -2993,16 +2989,16 @@ input[type="range"].trilha:disabled {
 }
 
 .abas button.ativa {
-  color: var(--acento-txt);
-  background: var(--acento);
+  color: var(--forte);
+  background: none;
+  border-bottom-color: var(--acento);
 }
 
 .pc-info h3,
 .relacionados h3 {
   margin: 0.4rem 0 0.6rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--fraco);
 }
 
