@@ -3380,6 +3380,11 @@ input[type="range"].trilha:disabled {
     overflow-x: auto;
   }
 
+  .topo-acoes > button {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   /* A barra rola para o lado e recortaria o painel aberto (Pastas monitoradas, Duplicados):
      no celular ele fica solto na tela, logo abaixo da barra, na largura toda. */
   .topo-acoes .pastas-lista {
@@ -3393,13 +3398,54 @@ input[type="range"].trilha:disabled {
     z-index: 25;
   }
 
-  .grupo-duplicados {
-    flex-wrap: wrap;
+  .pastas-lista .grupo-duplicados {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    padding: 0.5rem 0;
+  }
+
+  .grupo-duplicados .caminhos {
+    width: 100%;
+  }
+
+  .grupo-duplicados > button {
+    align-self: flex-start;
+  }
+
+  .copia-duplicada .caminho {
+    flex-basis: 100%;
   }
 
   .grupo-duplicados .caminho {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  .detalhe-album {
+    overflow-y: auto;
+  }
+
+  .detalhe-album .cabecalho-colecao {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+  }
+
+  .detalhe-album .capa-colecao.grande {
+    width: min(12rem, 55vw);
+    align-self: center;
+  }
+
+  .detalhe-album .info-album {
+    min-width: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .detalhe-album .colecao-rolagem {
+    flex: none;
+    overflow: visible;
   }
 
   .contagem {
