@@ -285,7 +285,7 @@ export function AlbumView({
   const duracao = faixas.reduce((t, f) => t + (f.duration_ms ?? 0), 0);
 
   return (
-    <section className="colecao">
+    <section className="colecao detalhe-album">
       <button className="voltar" onClick={onVoltar}>
         ← Voltar
       </button>
