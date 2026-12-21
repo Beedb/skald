@@ -92,3 +92,11 @@ Bandeja, iniciar com o sistema, notificação de troca de música (`notify-rust`
 - Interface para tela estreita (lateral vira gaveta, player em tela cheia, toque).
 - Monitoramento de pastas: testar o `notify` (inotify) nas pastas compartilhadas.
 - Ícones e assinatura do APK de release.
+
+### Correção Android 0.5.1.2
+
+A grade de álbuns acomoda duas colunas a partir de 272 px úteis e o campo de busca usa um texto curto no celular. A versão exibida no aplicativo continua 0.5.1. Para reproduzir o APK com o código de atualização 5002:
+
+```sh
+scripts/android.sh build --apk --target aarch64 --config '{"bundle":{"android":{"versionCode":5002}}}'
+```

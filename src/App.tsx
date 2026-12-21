@@ -416,7 +416,7 @@ function App() {
                 ref={campoBusca}
                 className="busca"
                 type="search"
-                placeholder="Buscar músicas, artistas, álbuns… (Ctrl+F)"
+                placeholder={noAndroid ? "Buscar na biblioteca…" : "Buscar músicas, artistas, álbuns… (Ctrl+F)"}
                 aria-label="Buscar"
                 value={busca}
                 onChange={(e) => {

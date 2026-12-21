@@ -1492,8 +1492,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  display: flex;
-  gap: 16px;
+  display: grid;
 }
 
 .cartao-album {

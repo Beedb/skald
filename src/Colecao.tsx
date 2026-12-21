@@ -109,7 +109,9 @@ export function Artistas({
   );
 }
 
-const LARGURA_CARTAO = 176;
+const LARGURA_CARTAO = 160;
+const ESPACO_CARTOES = 16;
+const LARGURA_MINIMA_CARTAO = 128;
 const ALTURA_CARTAO = 236;
 
 export function CartaoAlbum({
@@ -118,7 +120,7 @@ export function CartaoAlbum({
   onAbrir,
 }: {
   album: Album;
-  largura: number;
+  largura?: number;
   onAbrir: (a: Album) => void;
 }) {
   return (
@@ -146,7 +148,12 @@ function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album)
   useEffect(() => {
     const el = rolagem.current;
     if (!el) return;
-    const medir = () => setColunas(Math.max(1, Math.floor((el.clientWidth - 8) / LARGURA_CARTAO)));
+    const medir = () => {
+      const largura = el.clientWidth;
+      const colunasIdeais = Math.floor((largura + ESPACO_CARTOES) / (LARGURA_CARTAO + ESPACO_CARTOES));
+      const minimo = largura >= 2 * LARGURA_MINIMA_CARTAO + ESPACO_CARTOES ? 2 : 1;
+      setColunas(Math.max(minimo, colunasIdeais));
+    };
     medir();
     const obs = new ResizeObserver(medir);
     obs.observe(el);
@@ -168,13 +175,17 @@ function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album)
           <div
             key={linha.key}
             className="linha-grade"
-            style={{ height: ALTURA_CARTAO, transform: `translateY(${linha.start}px)` }}
+            style={{
+              height: ALTURA_CARTAO,
+              transform: `translateY(${linha.start}px)`,
+              columnGap: ESPACO_CARTOES,
+              gridTemplateColumns: `repeat(${colunas}, minmax(0, ${LARGURA_CARTAO}px))`,
+            }}
           >
             {albuns.slice(linha.index * colunas, (linha.index + 1) * colunas).map((a) => (
               <CartaoAlbum
                 key={a.chave.grupo + "\u0000" + (a.chave.album ?? "")}
                 album={a}
-                largura={LARGURA_CARTAO - 16}
                 onAbrir={onAbrir}
               />
             ))}
