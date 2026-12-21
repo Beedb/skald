@@ -45,11 +45,11 @@ O Skáld organiza e toca seus arquivos locais sem internet e sem exigir conta. A
 
 ## Instalação
 
-Baixe o pacote do seu sistema na [versão mais recente](https://github.com/Beedb/skald/releases/latest). No Linux, abra o terminal na pasta do download e troque `NOME_DO_ARQUIVO` pelo nome do pacote baixado.
+Para Linux e Android, baixe o pacote na [versão mais recente](https://github.com/Beedb/skald/releases/latest). No Linux, abra o terminal na pasta do download e troque `NOME_DO_ARQUIVO` pelo nome do pacote baixado.
 
 ### Windows 10 e 11
 
-1. Baixe o instalador `.exe` para Windows (x64) e abra.
+1. Na [lista de versões](https://github.com/Beedb/skald/releases), procure a versão mais recente que tenha um instalador `.exe` para Windows (x64). Baixe o arquivo e abra.
 2. Não precisa ser administrador: o Skáld é instalado só para o seu usuário.
 3. Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo** (o instalador ainda não tem assinatura digital).
 
