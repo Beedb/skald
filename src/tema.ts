@@ -23,6 +23,7 @@ const DUPLOS: Record<string, string> = {
   fiorde: "Fiorde",
   rosa: "Rosa",
   rubi: "Rubi",
+  laranja: "Laranja",
   oceano: "Oceano",
   floresta: "Floresta",
   cafe: "Café",

@@ -522,6 +522,7 @@ body {
 
 .biblioteca-ordem {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 1rem;
@@ -1642,6 +1643,11 @@ button.primario {
   position: relative;
   flex-shrink: 0;
   width: 160px;
+}
+
+.linha-grade .cartao-playlist {
+  width: 100%;
+  min-width: 0;
 }
 
 .cartao-playlist .abrir {
@@ -4209,4 +4215,8 @@ button.perigo {
     width: 8rem;
     height: 8rem;
   }
+}
+
+@media (hover: none) {
+  .cartao-playlist .tocar-cartao { opacity: 1; }
 }

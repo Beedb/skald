@@ -27,11 +27,12 @@ type Props = {
   /** Muda quando qualquer playlist é alterada: recarrega os itens. */
   versao: number;
   tocandoId: number | null;
+  onVoltar: () => void;
   onExcluida: () => void;
   onErro: (mensagem: string) => void;
 };
 
-export default function PlaylistView({ playlist, versao, tocandoId, onExcluida, onErro }: Props) {
+export default function PlaylistView({ playlist, versao, tocandoId, onVoltar, onExcluida, onErro }: Props) {
   const [itens, setItens] = useState<Item[]>([]);
   const abrirMenu = useMenuMusica();
   const [ordem, setOrdem] = useState<Ordem>("personalizada");
@@ -174,6 +175,7 @@ export default function PlaylistView({ playlist, versao, tocandoId, onExcluida, 
 
   return (
     <section className="playlist-view" aria-label={`Playlist ${playlist.name}`}>
+      <button className="voltar" onClick={onVoltar}>← Playlists</button>
       <header className="pl-cabecalho">
         <Capa src={capa} className="capa-playlist" />
         <div className="pl-titulos">

@@ -1,8 +1,7 @@
 {
-  "version": "0.5.1+3",
   "bundle": {
     "android": {
-      "versionCode": 5003
+      "versionCode": 5004
     }
   }
 }

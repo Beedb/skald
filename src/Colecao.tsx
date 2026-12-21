@@ -5,21 +5,37 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import Capa from "./Capa";
 import { formatarDuracao } from "./Biblioteca";
 import { useMenuMusica } from "./MenuMusica";
+import { Ordenacao, useOrdemColecao, type CampoColecao } from "./Ordenacao";
 import Apelidos from "./Apelidos";
 
 /** Visões de Artistas e Álbuns (seção 4). */
 
 export type ChaveAlbum = { album: string | null; grupo: string };
-type Artista = { nome: string | null; albuns: number; musicas: number; capa_id: number };
-export type Album = {
+type Totais = { duracao_ms: number; adicionado_em: number; escutas: number; musicas: number };
+type Artista = Totais & { nome: string | null; albuns: number; capa_id: number };
+export type Album = Totais & {
   chave: ChaveAlbum;
   artista: string | null;
   ano: number | null;
-  musicas: number;
-  duracao_ms: number;
   capa_id: number;
-  adicionado_em: number;
 };
+const totais: CampoColecao<Totais>[] = [
+  { campo: "musicas", nome: "Músicas", natural: "mais músicas primeiro", invertido: "menos músicas primeiro", decrescente: true, valor: a => a.musicas },
+  { campo: "adicionada", nome: "Adição à biblioteca", natural: "mais recentes primeiro", invertido: "mais antigas primeiro", decrescente: true, valor: a => a.adicionado_em },
+  { campo: "duracao", nome: "Duração", natural: "mais curtas primeiro", invertido: "mais longas primeiro", valor: a => a.duracao_ms },
+  { campo: "escutas", nome: "Escutas", natural: "mais tocados primeiro", invertido: "menos tocados primeiro", decrescente: true, valor: a => a.escutas },
+];
+const camposAlbuns: CampoColecao<Album>[] = [
+  { campo: "album", nome: "Álbum", natural: "A a Z", invertido: "Z a A", valor: a => a.chave.album },
+  { campo: "artista", nome: "Artista", natural: "A a Z", invertido: "Z a A", valor: a => a.artista },
+  { campo: "ano", nome: "Ano", natural: "mais novos primeiro", invertido: "mais antigos primeiro", decrescente: true, valor: a => a.ano },
+  ...totais,
+];
+const camposArtistas: CampoColecao<Artista>[] = [
+  { campo: "nome", nome: "Artista", natural: "A a Z", invertido: "Z a A", valor: a => a.nome },
+  { campo: "albuns", nome: "Álbuns", natural: "mais álbuns primeiro", invertido: "menos álbuns primeiro", decrescente: true, valor: a => a.albuns },
+  ...totais,
+];
 type Faixa = {
   id: number;
   title: string | null;
@@ -49,7 +65,8 @@ export function Artistas({
   onMudou,
   onErro,
 }: { versao: number; onAbrir: (nome: string | null) => void; onMudou: () => void } & Erro) {
-  const [artistas, setArtistas] = useState<Artista[] | null>(null);
+  const [dadosArtistas, setArtistas] = useState<Artista[] | null>(null);
+  const { lista: artistas, ordem, ordenar } = useOrdemColecao("skald-ordem-artistas", camposArtistas, dadosArtistas);
   const [apelidos, setApelidos] = useState(false);
   const rolagem = useRef<HTMLDivElement>(null);
 
@@ -75,6 +92,7 @@ export function Artistas({
           Apelidos…
         </button>
       </div>
+      <Ordenacao campos={camposArtistas} ordem={ordem} ordenar={(nova) => { ordenar(nova); rolagem.current?.scrollTo(0, 0); }} />
       {apelidos && (
         <Apelidos
           nomes={artistas.flatMap((a) => (a.nome ? [a.nome] : []))}
@@ -141,7 +159,7 @@ export function CartaoAlbum({
 }
 
 /** Grade de álbuns virtualizada por linhas (o número de colunas segue a largura). */
-function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album) => void }) {
+export function GradeColecao<T>({ itens, cartao }: { itens: T[]; cartao: (item: T) => React.ReactNode }) {
   const rolagem = useRef<HTMLDivElement>(null);
   const [colunas, setColunas] = useState(4);
 
@@ -160,7 +178,7 @@ function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album)
     return () => obs.disconnect();
   }, []);
 
-  const linhas = Math.ceil(albuns.length / colunas);
+  const linhas = Math.ceil(itens.length / colunas);
   const virt = useVirtualizer({
     count: linhas,
     getScrollElement: () => rolagem.current,
@@ -182,17 +200,23 @@ function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album)
               gridTemplateColumns: `repeat(${colunas}, minmax(0, ${LARGURA_CARTAO}px))`,
             }}
           >
-            {albuns.slice(linha.index * colunas, (linha.index + 1) * colunas).map((a) => (
-              <CartaoAlbum
-                key={a.chave.grupo + "\u0000" + (a.chave.album ?? "")}
-                album={a}
-                onAbrir={onAbrir}
-              />
-            ))}
+            {itens.slice(linha.index * colunas, (linha.index + 1) * colunas).map(cartao)}
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+function GradeAlbuns({ albuns, onAbrir }: { albuns: Album[]; onAbrir: (a: Album) => void }) {
+  const { lista, ordem, ordenar } = useOrdemColecao("skald-ordem-albuns", camposAlbuns, albuns);
+  return (
+    <>
+      <Ordenacao campos={camposAlbuns} ordem={ordem} ordenar={ordenar} />
+      <GradeColecao key={ordem.campo + ordem.invertida} itens={lista ?? []} cartao={(a) => (
+        <CartaoAlbum key={JSON.stringify([a.chave.album, a.chave.grupo])} album={a} onAbrir={onAbrir} />
+      )} />
+    </>
   );
 }
 

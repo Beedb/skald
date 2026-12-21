@@ -8,6 +8,7 @@ import PlayerBar, { type EstadoPlayer, type Reproducao } from "./PlayerBar";
 import PlayerCompleto, { type Detalhes } from "./PlayerCompleto";
 import Fila, { type VisaoFila } from "./Fila";
 import Lateral, { type PlaylistResumo, type Vista } from "./Lateral";
+import Playlists from "./Playlists";
 import PlaylistView from "./PlaylistView";
 import Historico from "./Historico";
 import AvisoVersao from "./AvisoVersao";
@@ -660,13 +661,19 @@ function App() {
               <Configuracoes onErro={setErro} />
             </div>
           )}
+          {vista.tipo === "playlists" && (
+            <div className="area">
+              <Playlists playlists={playlists} onAbrir={(id) => setVista({ tipo: "playlist", id })} onErro={setErro} />
+            </div>
+          )}
           {playlistAtual && (
             <div className="area">
               <PlaylistView
                 playlist={playlistAtual}
                 versao={versaoPlaylists}
                 tocandoId={estado && estado.estado !== "parado" ? estado.id : null}
-                onExcluida={() => setVista({ tipo: "biblioteca" })}
+                onVoltar={() => setVista({ tipo: "playlists" })}
+                onExcluida={() => setVista({ tipo: "playlists" })}
                 onErro={setErro}
               />
             </div>

@@ -1,3 +1,4 @@
+import { Ordenacao } from "./Ordenacao";
 import { noAndroid } from "./android";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -202,8 +203,6 @@ export default function Biblioteca({
     }
   }, [primeira, ultima, chave]);
 
-  const atual = CAMPOS.find((c) => c.campo === ordem.campo) ?? CAMPOS[0];
-
   if (total === 0) {
     return (
       <p className="vazio">
@@ -216,28 +215,7 @@ export default function Biblioteca({
 
   return (
     <div className="biblioteca">
-      <div className="biblioteca-ordem">
-        <label>
-          Ordenar por
-          <select
-            value={ordem.campo}
-            onChange={(e) => ordenar({ campo: e.target.value as Campo, invertida: false })}
-          >
-            {CAMPOS.map((c) => (
-              <option key={c.campo} value={c.campo}>
-                {c.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          className="link"
-          onClick={() => ordenar({ ...ordem, invertida: !ordem.invertida })}
-          title="Inverter a ordem"
-        >
-          {ordem.invertida ? atual.invertido : atual.natural}
-        </button>
-      </div>
+      <Ordenacao campos={CAMPOS} ordem={ordem} ordenar={ordenar} />
       <div className="linha cabecalho" role="row">
         <span />
         {(

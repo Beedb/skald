@@ -64,6 +64,7 @@ export type Vista =
   | { tipo: "albuns" }
   /** `de`: a vista de onde o álbum foi aberto (para o "Voltar"). */
   | { tipo: "album"; chave: ChaveAlbum; de: Vista }
+  | { tipo: "playlists" }
   | { tipo: "playlist"; id: number }
   | { tipo: "categorias" }
   | { tipo: "categoria"; id: number }
@@ -389,7 +390,7 @@ export default function Lateral({ vista, playlists, onVista, onErro, onAviso, r,
         )}
 
         <div className="divisor-lateral" />
-        {grupo("playlists", false, <ListMusic size={tam} />, "Playlists", () => alternarGrupo("playlists"))}
+        {grupo("playlists", vista.tipo === "playlists", <ListMusic size={tam} />, "Playlists", () => onVista({ tipo: "playlists" }))}
         {grupos.playlists && (
           <div className="subitens">
             {playlists

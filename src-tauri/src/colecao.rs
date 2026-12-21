@@ -9,6 +9,7 @@ use crate::library::{MediaRow, linha};
 
 /// Pasta do arquivo (com a barra final), em SQL.
 const PASTA: &str = crate::library::PASTA_SQL;
+const ESCUTAS: &str = "(SELECT COUNT(*) FROM play_history h WHERE h.media_id = media.id AND h.counted = 1)";
 
 #[derive(Serialize, Debug)]
 pub struct Artista {
@@ -16,6 +17,9 @@ pub struct Artista {
     pub nome: Option<String>,
     pub albuns: i64,
     pub musicas: i64,
+    pub duracao_ms: i64,
+    pub adicionado_em: i64,
+    pub escutas: i64,
     /// Música cuja capa representa o artista.
     pub capa_id: i64,
 }
@@ -36,6 +40,7 @@ pub struct Album {
     pub musicas: i64,
     pub duracao_ms: i64,
     pub capa_id: i64,
+    pub escutas: i64,
     /// Quando a música mais recente do álbum entrou na biblioteca (segundos Unix).
     pub adicionado_em: i64,
 }
@@ -61,10 +66,13 @@ pub fn artistas(conn: &Connection) -> rusqlite::Result<Vec<Artista>> {
         albuns: HashSet<(String, String)>,
         musicas: i64,
         capa_id: i64,
+        duracao_ms: i64,
+        adicionado_em: i64,
+        escutas: i64,
     }
     let apelidos = crate::artistas::mapa(conn);
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT id, artist, album, COALESCE(album_artist, {PASTA}) FROM media WHERE category = 'music'"
+        "SELECT id, artist, album, COALESCE(album_artist, {PASTA}), COALESCE(duration_ms, 0), added_at, {ESCUTAS} FROM media WHERE category = 'music'"
     ))?;
     let mut grupos: HashMap<Option<String>, Acum> = HashMap::new();
     let mut linhas = stmt.query([])?;
@@ -73,6 +81,9 @@ pub fn artistas(conn: &Connection) -> rusqlite::Result<Vec<Artista>> {
         let artist: Option<String> = r.get(1)?;
         let album: Option<String> = r.get(2)?;
         let grupo: String = r.get(3)?;
+        let duracao: i64 = r.get(4)?;
+        let adicionado: i64 = r.get(5)?;
+        let escutas: i64 = r.get(6)?;
         let chave_album = (album.as_deref().map(normalizar).unwrap_or_default(), normalizar(&grupo));
         let nomes = artist.as_deref().map(|t| crate::artistas::separar_mapeado(t, &apelidos)).unwrap_or_default();
         let nomes: Vec<Option<String>> = if nomes.is_empty() { vec![None] } else { nomes.into_iter().map(Some).collect() };
@@ -82,6 +93,9 @@ pub fn artistas(conn: &Connection) -> rusqlite::Result<Vec<Artista>> {
                 albuns: HashSet::new(),
                 musicas: 0,
                 capa_id: id,
+                duracao_ms: 0,
+                adicionado_em: adicionado,
+                escutas: 0,
             });
             // Mesma grafia de exibição que antes (a menor, como o MIN do SQL).
             if nome < a.nome {
@@ -89,13 +103,17 @@ pub fn artistas(conn: &Connection) -> rusqlite::Result<Vec<Artista>> {
             }
             a.albuns.insert(chave_album.clone());
             a.musicas += 1;
+            a.duracao_ms += duracao;
+            a.adicionado_em = a.adicionado_em.max(adicionado);
+            a.escutas += escutas;
             a.capa_id = a.capa_id.min(id);
         }
     }
     let mut lista: Vec<(Option<String>, Artista)> = grupos
         .into_iter()
         .map(|(chave, a)| {
-            (chave, Artista { nome: a.nome, albuns: a.albuns.len() as i64, musicas: a.musicas, capa_id: a.capa_id })
+            (chave, Artista { nome: a.nome, albuns: a.albuns.len() as i64, musicas: a.musicas, capa_id: a.capa_id,
+                duracao_ms: a.duracao_ms, adicionado_em: a.adicionado_em, escutas: a.escutas })
         })
         .collect();
     // Sem artista no fim; o resto em ordem alfabética sem acento.
@@ -123,13 +141,14 @@ pub fn albuns(conn: &Connection, artista: Option<Option<&str>>) -> rusqlite::Res
         duracao_ms: i64,
         capa: (i64, i64, i64), // (disco, faixa, id) da primeira faixa
         do_artista: bool,
+        escutas: i64,
         adicionado_em: i64,
     }
     let alvo = artista.map(|a| a.map(normalizar));
     let apelidos = crate::artistas::mapa(conn);
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT id, album, album_artist, artist, COALESCE(album_artist, {PASTA}), year, duration_ms,
-                disc_number, track_number, added_at
+                disc_number, track_number, added_at, {ESCUTAS}
          FROM media WHERE category = 'music' ORDER BY album, id"
     ))?;
     let mut grupos: HashMap<(Option<String>, String), Acum> = HashMap::new();
@@ -159,10 +178,12 @@ pub fn albuns(conn: &Connection, artista: Option<Option<&str>>) -> rusqlite::Res
                 duracao_ms: 0,
                 capa: (i64::MAX, i64::MAX, i64::MAX),
                 do_artista: false,
+                escutas: 0,
                 adicionado_em: 0,
             }
         });
         a.adicionado_em = a.adicionado_em.max(adicionado);
+        a.escutas += r.get::<_, i64>(10)?;
         a.album_artist = a.album_artist.take().or(album_artist);
         if let Some(alvo) = &alvo {
             a.do_artista |= match (artist.as_deref().map(|t| crate::artistas::separar_mapeado(t, &apelidos)), alvo) {
@@ -193,6 +214,7 @@ pub fn albuns(conn: &Connection, artista: Option<Option<&str>>) -> rusqlite::Res
                 musicas: a.musicas,
                 duracao_ms: a.duracao_ms,
                 capa_id: a.capa.2,
+                escutas: a.escutas,
                 adicionado_em: a.adicionado_em,
             }
         })
@@ -398,6 +420,7 @@ mod testes {
         )
         .unwrap();
         let a = artistas(&conn).unwrap();
+        assert_eq!(a[0].duracao_ms, 300);
         let resumo: Vec<_> = a.iter().map(|x| (x.nome.clone(), x.albuns, x.musicas)).collect();
         assert_eq!(
             resumo,
@@ -444,6 +467,10 @@ mod testes {
         assert_eq!(rec.len(), 2);
         let tocadas: Vec<_> = tocadas_recentes(&conn, 5).unwrap().iter().map(|m| m.id).collect();
         assert_eq!(tocadas, [3, 1]);
+
+        conn.execute_batch("UPDATE play_history SET counted = 1 WHERE media_id = 1").unwrap();
+        assert_eq!(artistas(&conn).unwrap()[0].escutas, 1);
+        assert_eq!(albuns(&conn, None).unwrap()[0].escutas, 1);
     }
 }
 

@@ -19,7 +19,9 @@ O Skáld organiza e toca as músicas que estão no seu computador. Ele não faz 
 - Importa pastas ou arquivos soltos: MP3, FLAC, OGG/Opus, M4A/AAC e WAV
 - Monitora as pastas: músicas novas entram sozinhas e arquivos que sumiram ficam marcados como não encontrados, sem perder playlists nem histórico
 - Reconhece arquivos movidos ou renomeados e avisa sobre duplicados (nada é apagado do disco)
-- Visões de Artistas e Álbuns, busca por metadados e playlists
+- Álbuns e Artistas com ordenação por nome, escutas, duração, quantidade de músicas e data de adição. Cada tela lembra sua escolha
+- Tela Playlists com capas e reprodução direta. A seta ao lado de Playlists no menu expande as pastas e os atalhos
+- Busca por metadados
 - Apelidos de artistas, para juntar grafias diferentes do mesmo nome, e divisão de participações (feat., `/`, `;`)
 - Edição em lote e sugestões do MusicBrainz e do Cover Art Archive. Você escolhe se a alteração fica só no Skáld ou também nas tags do arquivo
 
@@ -39,7 +41,7 @@ O Skáld organiza e toca as músicas que estão no seu computador. Ele não faz 
 - Mixes automáticos a partir do que você mais ouve
 
 **Aparência**
-- Vários temas, com modo claro, escuro ou seguindo o sistema
+- Temas com modo claro, escuro ou seguindo o sistema, incluindo Laranja
 - Cores que acompanham a capa da música atual
 - Player completo com capa, letra, fila e músicas relacionadas
 
