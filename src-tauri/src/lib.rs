@@ -3205,7 +3205,7 @@ async fn sync_logout() -> Result<drive::Estado, String> {
 }
 
 #[tauri::command]
-async fn update_check(db: State<'_, db::Db>) -> Result<Option<novidades::NovaVersao>, String> {
+async fn update_check(app: AppHandle, db: State<'_, db::Db>) -> Result<Option<novidades::NovaVersao>, String> {
     let ligado = {
         let conn = db.0.lock().map_err(erro_db)?;
         settings::verificar_versao(&conn).map_err(|e| e.to_string())?
@@ -3213,7 +3213,8 @@ async fn update_check(db: State<'_, db::Db>) -> Result<Option<novidades::NovaVer
     if !ligado {
         return Ok(None);
     }
-    tauri::async_runtime::spawn_blocking(novidades::verificar)
+    let instalada = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || novidades::verificar(&instalada))
         .await
         .map_err(|e| e.to_string())?
 }

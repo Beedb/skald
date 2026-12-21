@@ -100,3 +100,9 @@ A grade de álbuns acomoda duas colunas a partir de 272 px úteis e o campo de b
 ```sh
 scripts/android.sh build --apk --target aarch64 --config '{"bundle":{"android":{"versionCode":5002}}}'
 ```
+
+### Aviso de atualização a partir da 0.5.1.3
+
+Em Configurações → Novidades, a verificação opcional procura a versão estável mais alta com o APK ARM64 publicado no GitHub. O aviso abre a página dessa release. Para receber o primeiro verificador por plataforma é preciso instalar o APK 0.5.1.3 manualmente.
+
+Ao publicar no Android, atualize `src-tauri/tauri.android.conf.json`. Para uma correção com tag `vX.Y.Z.W`, use a versão `X.Y.Z+W`. Para uma versão geral, use `X.Y.Z`. Aumente sempre o `versionCode` em relação ao APK anterior e publique o arquivo como `skald-<versão da tag sem v>-android-arm64.apk`.

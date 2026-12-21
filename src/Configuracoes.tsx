@@ -479,7 +479,7 @@ export default function Configuracoes({ onErro }: { onErro: (m: string) => void 
       .then((d) => setMusicas(d.media_count))
       .catch(() => {});
     getVersion()
-      .then(setVersao)
+      .then((v) => setVersao(noAndroid ? v.replace(/\+(\d+)$/, ".$1") : v))
       .catch(() => {});
     invoke<number>("missing_count")
       .then(setAusentes)
