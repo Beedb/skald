@@ -5,13 +5,13 @@
 <h1 align="center">Skáld</h1>
 
 <p align="center">
-  Reprodutor de música para Linux e Windows, feito para quem tem a própria coleção de arquivos.<br>
+  Reprodutor de música para Linux, Windows e Android, feito para quem tem a própria coleção de arquivos.<br>
   Local, offline e sem conta.
 </p>
 
 ---
 
-O Skáld organiza e toca as músicas que estão no seu computador. Ele não faz streaming, não exige login e funciona sem internet. A conexão só é usada quando você pede, para buscar letras ou completar informações das músicas.
+O Skáld organiza e toca seus arquivos locais sem internet e sem exigir conta. A conexão só é usada quando você pede: para buscar letras, completar informações das faixas ou buscar, ouvir uma prévia e baixar músicas do Internet Archive na aba **Descobrir**.
 
 ## Recursos
 
@@ -47,11 +47,11 @@ O Skáld organiza e toca as músicas que estão no seu computador. Ele não faz 
 
 ## Instalação
 
-Baixe o pacote do seu sistema na página de [Releases](../../releases/latest).
+Para Linux e Android, baixe o pacote na [versão mais recente](https://github.com/Beedb/skald/releases/latest). No Linux, abra o terminal na pasta do download e troque `NOME_DO_ARQUIVO` pelo nome do pacote baixado.
 
 ### Windows 10 e 11
 
-1. Baixe `Skald_0.1.0_x64-setup.exe` e abra.
+1. Na [lista de versões](https://github.com/Beedb/skald/releases), procure a versão mais recente que tenha um instalador `.exe` para Windows (x64). Baixe o arquivo e abra.
 2. Não precisa ser administrador: o Skáld é instalado só para o seu usuário.
 3. Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo** (o instalador ainda não tem assinatura digital).
 
@@ -60,13 +60,13 @@ O GStreamer já vem dentro do instalador. Se faltar o WebView2 (já incluso no W
 ### Ubuntu, Debian, Linux Mint, Zorin OS, Pop!_OS…
 
 ```bash
-sudo apt install ./Skald_0.1.0_amd64.deb
+sudo apt install ./NOME_DO_ARQUIVO.deb
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install ./Skald-0.1.0-1.x86_64.rpm
+sudo dnf install ./NOME_DO_ARQUIVO.rpm
 ```
 
 Para tocar M4A/AAC no Fedora, o pacote `gstreamer1-plugin-libav` precisa estar instalado. Normalmente o `dnf` já instala junto; se não instalar:
@@ -75,7 +75,11 @@ Para tocar M4A/AAC no Fedora, o pacote `gstreamer1-plugin-libav` precisa estar i
 sudo dnf install gstreamer1-plugin-libav
 ```
 
-Os pacotes são para computadores de 64 bits (x86_64).
+Os pacotes de Windows e Linux são para computadores x86 de 64 bits (x86_64, também chamado de x64 ou amd64).
+
+### Android (arm64)
+
+Baixe o `.apk` no celular e abra o arquivo para instalar.
 
 ## Avisos de novas versões
 
