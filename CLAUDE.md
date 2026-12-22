@@ -313,6 +313,18 @@ Etapas (marcar `[x]` por plataforma depois de testar):
 | 73 | [x] | [ ] | [x] |
 | 74 | [x] | [ ] | [x] |
 
+## Fase 14 (navegação entre músicas, artistas e álbuns e busca da biblioteca)
+
+Etapas (marcar `[x]` por plataforma depois de testar):
+
+- 75. Navegação pelo player: no player completo, o nome do artista deve ser clicável (ou tocável no Android) e abrir a página desse artista; o nome do álbum deve abrir a página do álbum da música atual. Reaproveitar as telas de artista e álbum já existentes (`ArtistaView` e `AlbumView`). Se houver vários artistas, cada nome deve levar ao artista correspondente, respeitando a divisão de créditos e os apelidos. Resolver o álbum pela chave da coleção, não apenas pelo título, para não confundir álbuns homônimos. Navegar e voltar sem interromper a música, alterar a fila ou perder a posição de reprodução. Se o metadado estiver ausente, não exibir um link sem destino.
+- 76. Busca da biblioteca: além das músicas, apresentar resultados de artistas e álbuns da coleção local. Separar os resultados em Músicas, Artistas e Álbuns, com acesso direto às páginas correspondentes e mantendo a ação atual de tocar uma música. Buscar por nome, sem distinguir maiúsculas ou acentos, respeitar apelidos de artistas e identificar álbuns com título e artista. Ao voltar de um resultado, preservar o texto da busca. Tudo offline, sem duplicar telas de coleção; manter as listas eficientes e o layout adequado ao toque e ao desktop.
+
+| Etapa | Linux | Android | Windows |
+|---|---|---|---|
+| 75 | [ ] | [ ] | [ ] |
+| 76 | [ ] | [ ] | [ ] |
+
 ## Estado atual
 
 **MVP, Fase 2 (etapas 10 a 19), Fase 3 (20 a 23), Fase 4 (24 a 28), Fase 5 (29 a 32) e Fase 6 (33 a 35) concluídos; Fase 7 concluída no Linux (36 a 41), no Android (36 a 43) e no Windows (36 a 41); Fase 8 (Windows) concluída (44 a 53). Fase 9 concluída (66 a 70) no Linux, Android e Windows. Fase 11: widget (60, 61) e Android Auto (62) concluídos no Android; 63, 64, 65 e 71 testados no Linux e no Android; app do Google em produção. Fase 10 (podcasts, 54 a 59) testada no Linux, Android e Windows; 65 e 71 testadas no Linux e no Android (Windows segue em andamento). Versão atual: **0.5.1** (2026-12-14: seletor de bibliotecas, ordens na lista, visual sem cara de IA). 0.5.0 (2026-12-13: Descobrir/Internet Archive, motor do Android sem a tela; `.exe` anexado em 2026-12-13 depois do teste da Fase 13 no Windows). 0.4.2 (2026-11-28: Windows volta com tudo da 0.4.x, categorias sincronizam, pausa ao desconectar o fone no Linux/Windows, fim sem silêncio a 2× no Windows). 0.4.1 (2026-11-22: Completar informações mais rápido, 8 músicas por consulta ao MusicBrainz e som 3 por vez; Windows marcado "em breve"). 0.4.0 (2026-11-22): Fase 12, duplicados, betas. Antes: **0.3.1** (release v0.3.1, 2026-11-18: Linux e Android, com a sincronização de dados por pasta; Windows anexado em 2026-11-18 após o teste). Windows: seção "Windows (testado em 2026-11-18, v0.3.1)" abaixo.**
