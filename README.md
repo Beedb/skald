@@ -1,15 +1,16 @@
-<p align="center">
-  <img src="docs/icone.png" alt="Ícone do Skáld" width="128">
-</p>
-
-<h1 align="center">Skáld</h1>
+<img src="assets/header.svg" alt="Skáld" width="100%">
 
 <p align="center">
-  Reprodutor de música para Linux e Windows, feito para quem tem a própria coleção de arquivos.<br>
-  Local, offline e sem conta.
+  <img src="docs/icone.png" alt="Ícone do Skáld" width="22">
+  <img src="https://img.shields.io/badge/Rust-252B35?style=flat-square&logo=rust&logoColor=E59B85" alt="Rust">
+  <img src="https://img.shields.io/badge/Tauri-252B35?style=flat-square&logo=tauri&logoColor=E59B85" alt="Tauri">
+  <img src="https://img.shields.io/badge/React-252B35?style=flat-square&logo=react&logoColor=E59B85" alt="React">
+  <img src="https://img.shields.io/badge/TypeScript-252B35?style=flat-square&logo=typescript&logoColor=E59B85" alt="TypeScript">
 </p>
 
----
+<p align="center">
+  <a href="../../releases/latest">Download</a> · <a href="#recursos">Recursos</a> · <a href="#instalação">Instalação</a> · <a href="#compilar-a-partir-do-código">Compilar</a>
+</p>
 
 O Skáld organiza e toca as músicas que estão no seu computador. Ele não faz streaming, não exige login e funciona sem internet. A conexão só é usada quando você pede, para buscar letras ou completar informações das músicas.
 
