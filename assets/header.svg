@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img" aria-labelledby="title desc">
+  <title id="title">Skáld</title>
+  <desc id="desc">Reprodutor de música local para Linux e Windows</desc>
+  <rect width="1200" height="240" rx="12" fill="#17191D"/>
+  <rect x="64" y="60" width="4" height="120" rx="2" fill="#E59B85"/>
+  <g font-family="Inter, 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
+    <text x="92" y="118" font-size="58" font-weight="600" fill="#F1F3F5">Skáld</text>
+    <text x="95" y="164" font-size="25" fill="#B8BDC7">Reprodutor de música local para Linux e Windows</text>
+  </g>
+</svg>
